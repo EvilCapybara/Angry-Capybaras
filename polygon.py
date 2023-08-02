@@ -16,7 +16,7 @@ class Polygon:
     def __init__(self, pos, width, height, space, mass=5.0):
         moment = 1000
         body = pm.Body(mass=mass, moment=moment)
-        body.position = Vec2d(pos)
+        body.position = Vec2d(pos[0], pos[1])
 
         shape = pm.Poly.create_box(body=body, size=(width, height))
 
@@ -36,7 +36,7 @@ class Polygon:
     def positive_axis_y(self, hit_box_coords: tuple) -> tuple:
         return Vec2d(int(hit_box_coords[0]), int(-hit_box_coords[1] + 600))
 
-    def draw_poly(self, element, screen):
+    def draw_poly(self, element):
 
         poly = self.shape
         hit_box_coords = poly.get_vertices()

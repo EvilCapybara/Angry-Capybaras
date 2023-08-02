@@ -1,3 +1,4 @@
+import pymunk
 import pymunk as pm
 from pymunk.vec2d import Vec2d
 
@@ -5,8 +6,8 @@ from pymunk.vec2d import Vec2d
 class Capybara:
 
     def __init__(self, distance: float, angle: float, x: float, y: float, space):
-        self.life = 20
-        self.friction = 1
+        #self.life = 20
+        #self.friction = 1
 
         mass = 5
         radius = 20
@@ -33,16 +34,18 @@ class Capybara:
 
 
 class Pelican:
+    def get_body(self) -> pymunk.Body:
+        return self.body
 
     def __init__(self, x: float, y: float, space):
         self.life = 20
         mass = 5
-        radius = 14
+        self.radius = 14
 
-        inertia = pm.moment_for_circle(mass=mass, inner_radius=0, outer_radius=radius, offset=(0, 0))
+        inertia = pm.moment_for_circle(mass=mass, inner_radius=0, outer_radius=self.radius, offset=(0, 0))
         body = pm.Body(mass=mass, moment=inertia)
 
-        shape = pm.Circle(body=body, radius=radius, offset=(0, 0))
+        shape = pm.Circle(body=body, radius=self.radius, offset=(0, 0))
         shape.elasticity = 0.95
         shape.friction = 1
 

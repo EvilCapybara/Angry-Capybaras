@@ -12,36 +12,35 @@ import time
 import pymunk as pm
 import pymunk.pygame_util
 from level import Level
-from character import Capybara
+from character import Capybara, Pelican
+from polygon import Polygon
 from pymunk.vec2d import Vec2d
+from typing import List, Optional
 
 SCREEN_WIDTH = 1200
 SCREEN_HEIGHT = 675
 SCREEN_TITLE = 'Angry Capybaras Game'
 
 PlAYER_SCALING = 1.3
+ENEMY_SCALING = 0.5
 SLING_SCALING = 0.75
+CURSOR_SCALING = 0.2
 
 sling_x, sling_y = 300, 200
-x_capybara, y_capybara = 400, 300
 
 arcade.open_window(SCREEN_WIDTH, SCREEN_HEIGHT, SCREEN_TITLE)
 arcade.start_render()
 
 pm.pygame_util.positive_y_is_up = True
 
-background = arcade.load_texture('resources/backgrounds/winter_forest.png')
-arcade.draw_lrwh_rectangle_textured(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, background)
 
-player_capybara = arcade.load_texture('resources/player_sprites/christmas_capybara.png', flipped_horizontally=True)
-arcade.draw_texture_rectangle(x_capybara, y_capybara, player_capybara.size[0] * PlAYER_SCALING,
-                              player_capybara.size[1] * PlAYER_SCALING, player_capybara)
+background = arcade.load_texture('resources/backgrounds/winter_forest.png')
 
 sling = arcade.load_texture('resources/sling.png')
-arcade.draw_texture_rectangle(sling_x, sling_y, sling.size[0] * SLING_SCALING, sling.size[1] * SLING_SCALING, sling)
 
-arcade.finish_render()
-arcade.run()
+# stars = arcade.load_texture(pass) # star1, star2, star3
+# happy_pelican = arcade.load_texture(pass)
+# pause_button, replay_button, next_button = arcade.load_texture(pass) # buttons
 
 
 running = True
@@ -49,12 +48,13 @@ running = True
 space = pm.Space()
 space.gravity = 0.0, -700.0
 
-pelicans = []
-capybaras = []
+capybaras: List[Capybara] = []
+pelicans: List[Pelican] = []
+
 balls = []
 polys = []
-beams = []
-columns = []
+beams: List[Polygon] = []
+columns: List[Polygon] = []
 poly_points = []
 ball_number = 0
 polys_dict = {}
@@ -70,7 +70,7 @@ w_pressed = False
 s_pressed = False
 n_pressed = False
 escape_pressed = False
-t1 = 0
+time_since_release = 0
 tick_to_next_circle = 10
 
 RED = (255, 0, 0)
@@ -87,7 +87,7 @@ game_state = 0
 
 capybara_path = []
 
-counter = 0
+counter_of_trajectory_points = 0
 
 restart_counter = False
 bonus_score_once = True
@@ -111,7 +111,7 @@ for line in static_lines:
     line.friction = 1
     line.collision_type = 3
 
-space.add(static_line1)   # space.add(static_lines)
+#space.add(static_line1)   # space.add(static_lines)
 
 
 def positive_axis_y(hit_box_coords: tuple) -> tuple:
@@ -183,8 +183,8 @@ def sling_action():
                          color=arcade.color.BLACK, line_width=5)
 
         arcade.draw_lrwh_rectangle_textured(bottom_left_x=pux, bottom_left_y=puy,
-                                            width=player_capybara.width, height=player_capybara.height,
-                                            texture=player_capybara)
+                                            width=image_player_capybara.width, height=image_player_capybara.height,
+                                            texture=image_player_capybara)
 
         # 2nd rope
         arcade.draw_line(start_x=sling_x, start_y=sling_y, end_x=sling_nest_bigger[0], end_y=sling_nest_bigger[1],
@@ -197,9 +197,11 @@ def sling_action():
         arcade.draw_line(start_x=sling2_x, start_y=sling2_y, end_x=sling_nest_regular[0], end_y=sling_nest_regular[1],
                          color=arcade.color.BLACK, line_width=5)
 
-        arcade.draw_lrwh_rectangle_textured(bottom_left_x=x_capybara, bottom_left_y=y_capybara - player_capybara.height,
-                                            width=player_capybara.width, height=player_capybara.height,
-                                            texture=player_capybara)
+        arcade.draw_lrwh_rectangle_textured(bottom_left_x=x_capybara,
+                                            bottom_left_y=y_capybara - image_player_capybara.height,
+                                            width=image_player_capybara.width,
+                                            height=image_player_capybara.height,
+                                            texture=image_player_capybara)
 
         arcade.draw_line(start_x=sling_x, start_y=sling_y, end_x=sling_nest_regular[0], end_y=sling_nest_regular[1],
                          color=arcade.color.BLACK, line_width=5)
@@ -258,22 +260,86 @@ def on_mouse_release(self, x, y, button):
         self.left_mouse_pressed = False
         if level.number_of_capybaras > 0:
             level.number_of_capybaras -= 1
-            self.t1 = time.time() * 1000
+            self.time_since_release = time.time() * 1000
             xo = 154
             yo = 156
 
             if self.mouse_distance > rope_length:
                 self.mouse_distance = rope_length
                 if x_mouse < sling_x + 5:
-                    capybara = Capybara(distance=mouse_distance, angle=angle, x=xo, y=yo, space=space)
-                    capybaras.append(capybara)
+                    player_capybara = Capybara(distance=mouse_distance, angle=angle, x=xo, y=yo, space=space)
+                    capybaras.append(player_capybara)
 
                 else:
-                    capybara = Capybara(distance=-mouse_distance, angle=angle, x=xo, y=yo, space=space)
-                    capybaras.append(capybara)
+                    player_capybara = Capybara(distance=-mouse_distance, angle=angle, x=xo, y=yo, space=space)
+                    capybaras.append(player_capybara)
 
             if level.number_of_capybaras == 0:
                 t2 = time.time()
+
+
+def draw_level_cleared():
+    global game_state, score, bonus_score_once
+    arcade.draw_text(text='LEVEL CLEARED', start_x=SCREEN_WIDTH / 2, start_y=SCREEN_HEIGHT / 2,
+                                  color=arcade.color.DARK_BLUE, font_name='arial', font_size=10)
+
+    if level.number_of_capybaras >= 0 and len(pelicans) == 0:
+        if bonus_score_once:
+            score += level.number_of_capybaras * 10000
+
+        bonus_score_once = False
+        game_state = 4
+
+
+def post_solve_capybara_pelican(arbiter: pm.Arbiter, space: pm.Space, _):
+    # collision between capybara and pelican
+    global score
+    a, b = arbiter.shapes
+    capybara_body = a.body
+    pelican_body = b.body
+    p = capybara_body.position
+    p1 = pelican_body.position
+
+    r = 30
+
+    arcade.draw_circle_outline(center_x=p[0], center_y=p[1], radius=r, color=arcade.color.BLACK, border_width=4)
+    arcade.draw_circle_outline(center_x=p1[0], center_y=p1[1], radius=r, color=arcade.color.RED, border_width=4)
+
+    pelicans_to_remove = []
+
+    for pelican in pelicans:
+        if pelican_body == pelican_body:
+            pelican.life -= 20
+
+            pelicans_to_remove.append(pelican)
+            score += 10000
+
+    for pelican in pelicans_to_remove:
+        space.remove(pelican.shape, pelican.body)
+        pelicans.remove(pelican)
+
+
+def post_solve_pelican_wood(arbiter: pm.Arbiter, space: pm.Space, _):
+    global score
+    pelicans_to_remove = []
+    if arbiter.total_impulse.length > 700:
+        pelican_shape, wood_shape = arbiter.shapes
+        for pelican in pelicans:
+            if pelican_shape == pelican_shape:
+                pelican.life -= 20
+                score += 10000
+
+                if pelican.life <= 0:
+                    pelicans_to_remove.append(pelican)
+
+
+    for pelican in pelicans_to_remove:
+        space.remove(pelican.shape, pelican.body)
+        pelicans.remove(pelican)
+
+
+space.add_collision_handler(0, 1).post_solve = post_solve_capybara_pelican
+space.add_collision_handler(1, 2).post_solve = post_solve_pelican_wood
 
 
 level = Level(pelicans, columns, beams, space)
@@ -284,14 +350,122 @@ while running:  # main loop
 
     # input handling - переместился в обработчик кнопок
 
-    x_mouse, y_mouse = pygame.mouse.get_pos()  # придумать аналог для arcade (как вариант - создать спрайт курсора/
+    cursor = arcade.Sprite('resources/cursor_paw.png', CURSOR_SCALING)
+    x_mouse, y_mouse = cursor.position  # придумать аналог для arcade (как вариант - создать спрайт курсора/
     # пальца, и оттуда уже получать его координаты, либо же создать главный класс, наследующийся от window, и там уже
     # делать on_mouse_motion)
 
+    # draw background
+    arcade.draw_lrwh_rectangle_textured(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, background)
+    # draw first part of sling
+    arcade.draw_texture_rectangle(sling_x, sling_y, sling.size[0] * SLING_SCALING, sling.size[1] * SLING_SCALING, sling)
+    # draw capybara in wait line
+    for point in capybara_path:
+        arcade.draw_point(point[0], point[1], arcade.color.WHITE, 1)
+
+    # draw trail left behind the capybara
+    if level.number_of_capybaras > 0:
+        for i in range(level.number_of_capybaras - 1):
+            x = 100 - 35 * i
+            player_capybara = arcade.Sprite('resources/player_sprites/christmas_capybara.png', PlAYER_SCALING,
+                                            center_x=x, center_y=508, flipped_horizontally=True)
+
+    # draw sling behaviour
+    if left_mouse_pressed and level.number_of_capybaras > 0:
+        sling_action()
+    else:
+        if (time.time() * 1000 - time_since_release) > 300 and level.number_of_capybaras > 0:
+            player_capybara = arcade.Sprite('resources/player_sprites/christmas_capybara.png', PlAYER_SCALING,
+                                            center_x=130, center_y=426, flipped_horizontally=True)
+        else:
+            arcade.draw_line(sling_x, sling_y - 8, sling2_x, sling2_y - 7, arcade.color.BLACK, 5)
+
+    capybara_to_remove = []
+    pelicans_to_remove = []
+
+    counter_of_trajectory_points += 1
+    restart_counter_of_trajectory_points = False
+
+    # draw capybaras
+    for capybara in capybaras:
+        if capybara.body.position[1] < 0:
+            capybara_to_remove.append(capybara)
+
+        x_capybara, y_capybara = capybara.body.position
+
+        x_capybara -= 22
+        y_capybara -= 20
+
+        player_capybara = arcade.Sprite('resources/player_sprites/christmas_capybara.png', PlAYER_SCALING,
+                                        center_x=x_capybara, center_y=y_capybara, flipped_horizontally=True)
+
+        arcade.draw_circle_outline(capybara.body.position[0], capybara.body.position[1], capybara.radius,
+                                   arcade.color.BLUE, 2)
+
+        if counter_of_trajectory_points >= 3 and (time.time() - time_since_release) < 5:
+            capybara_path.append(capybara.body.position)
+            restart_counter_of_trajectory_points = True
+
+    if restart_counter_of_trajectory_points:   # у автора не входит в цикл for, но звучит странно
+        counter_of_trajectory_points = 0
+        restart_counter_of_trajectory_points = False
+
+    # remove capybaras and pelicans
+    for capybara in capybara_to_remove:
+        space.remove(capybara.shape, capybara.body)
+        capybaras.remove(capybara)
+
+    for pelican in pelicans_to_remove:
+        space.remove(pelican.shape, pelican.body)
+        pelicans.remove(pelican)
+
+    # draw static line
+    for line in static_lines:
+        body = line.body
+        pv1 = body.position + line.a.rotated(angle_radians=body.angle)  # p1
+        pv2 = body.position + line.b.rotated(angle_radians=body.angle)  # p2
+
+        arcade.draw_lines(point_list=[pv1, pv2], color=arcade.color.GRAY)
+
+    # draw pelicans
+    i = 0
+    for pelican in pelicans:
+        body = pelican.get_body()
+        #pelican = pelican.shape
+        if body.position[1] < 0:
+            pelicans_to_remove.append(pelican)
+
+        x_pelican, y_pelican = pelican.body.position
+        angle_degree = math.degrees(body.angle)
+
+        enemy_pelican = arcade.Sprite('resources/enemy_sprites/pelican_sitting.png', ENEMY_SCALING,
+                                      center_x=x_pelican, center_y=y_pelican, angle=angle_degree)
+        arcade.draw_circle_outline(pelican.body.position[0], pelican.body.position[1], pelican.radius,
+                                   arcade.color.BLUE, 2)
+
+    # draw columns and beams
+    for column in columns:
+        column.draw_poly(element='column')
+
+    for beam in beams:
+        beam.draw_poly(element='beam')
+
+    # update physics
+    dt = 0.01  # make two updates per frame - better stability
+    for x in range(2):
+        space.step(dt=dt)
+
+    # draw second part of sling
+    clock = pygame.time.Clock()
+    clock.tick(50)
+
+    # draw score
+    score_on_display = arcade.draw_text(text=f'SCORE: {score}', start_x=SCREEN_WIDTH - 100, start_y=SCREEN_HEIGHT - 100,
+                                  color=arcade.color.RED, font_name='arial', font_size=5)
 
 
 
-
-
+    arcade.finish_render()
+    arcade.run()
 
 
