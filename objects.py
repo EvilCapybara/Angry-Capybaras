@@ -1,0 +1,92 @@
+import arcade
+import pymunk as pm
+
+
+class Capybara(arcade.Sprite):
+    def __init__(self, pymunk_shape):
+        super().__init__(center_x=pymunk_shape.body.position.x, center_y=pymunk_shape.body.position.y)
+        self.width = 95
+        self.height = 80
+        self.pymunk_shape = pymunk_shape
+        self.in_sling = False
+        self.health = 10
+        self.damage = 12
+
+        main_path = 'resources/player_sprites/'
+        self.player_normal_texture = arcade.load_texture(f'{main_path}christmas_capybara.png')
+        self.player_dead_texture = arcade.load_texture(f'{main_path}christmas_capybara_isDead.png')
+        self.texture = self.player_normal_texture
+
+    def update_animation(self, delta_time: float = 1 / 60):
+        self.texture = self.player_normal_texture
+        if self.health == 0:
+            self.texture = self.player_dead_texture
+
+
+class Floor(arcade.Sprite):
+    def __init__(self, filename, pymunk_shape):
+        super().__init__(filename, center_x=pymunk_shape.body.position.x, center_y=pymunk_shape.body.position.y)
+        self.width = 140
+        self.height = 70
+        self.pymunk_shape = pymunk_shape
+        self.damage = 10
+
+
+class Box(arcade.Sprite):
+    def __init__(self, pymunk_shape):
+        super().__init__(center_x=pymunk_shape.body.position.x, center_y=pymunk_shape.body.position.y)
+        self.width = 70
+        self.height = 70
+        self.pymunk_shape = pymunk_shape
+        self.health = 50
+
+        main_path = 'resources/level_sprites/'
+        self.box_normal_texture = arcade.load_texture(f'{main_path}elementWood010.png')
+        self.box_small_damage_texture = arcade.load_texture(f'{main_path}elementWood013.png')
+        self.box_big_damage_texture = arcade.load_texture(f'{main_path}elementWood045.png')
+        self.texture = self.box_normal_texture
+
+    def update_animation(self, delta_time: float = 1 / 60):
+        self.texture = self.box_normal_texture
+        if self.health < 50:
+            if self.health > 30:
+                self.texture = self.box_big_damage_texture
+            else:
+                self.texture = self.box_big_damage_texture
+
+
+class Sling(arcade.Sprite):
+    def __init__(self, center_x, center_y):
+        super().__init__()
+        self.center_x = center_x
+        self.center_y = center_y
+
+        self.x = 0
+        self.y = 0
+
+        self.dragged = False
+
+        main_path = 'resources/level_sprites/'
+        self.sling_idle_texture = arcade.load_texture(f'{main_path}sling_idle.png')
+        self.launch_texture = arcade.load_texture(f'{main_path}sling_without_rope.png')
+
+    def set_drag(self, x, y):
+        self.x = x
+        self.y = y
+        self.dragged = True
+
+    def cancel_drag(self):
+        self.dragged = False
+
+    def update_animation(self, delta_time: float = 1 / 60):
+        self.texture = self.sling_idle_texture
+        if self.dragged:
+            self.texture = self.launch_texture
+
+    def draw_sling(self):
+        if self.dragged:
+            point_list = ((self.center_x, self.center_y + 60),
+                          (self.x, self.y),
+                          (self.center_x + 40, self.center_y + 60))
+            arcade.draw_line_strip(point_list, color=(70, 40, 25), line_width=4)
+

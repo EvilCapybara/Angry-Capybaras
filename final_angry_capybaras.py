@@ -4,39 +4,57 @@ Angry Capybaras Game
 
 
 import arcade
+import pymunk as pm
+from pymunk.vec2d import Vec2d
 from arcade.pymunk_physics_engine import PymunkPhysicsEngine
 import math
 import os.path  # ???
-from typing import List, Optional
+from typing import Optional
 
-SPRITE_SCALING_PLAYER = 0.5
-MOVEMENT_SPEED = 5
-SPRITE_IMAGE_SIZE = 128
-SPRITE_SIZE = int(SPRITE_IMAGE_SIZE * SPRITE_SCALING_PLAYER)
+import objects
+from objects import Capybara, Floor, Box, Sling
+
+
+PLAYER_IMAGE_SIZE = 128
+PLAYER_SCALING = 1.0
+PLAYER_SPRITE_SIZE = int(PLAYER_IMAGE_SIZE * PLAYER_SCALING)
 # SCREEN_WIDTH = SPRITE_SIZE * 15
 # SCREEN_HEIGHT = SPRITE_SIZE * 10
 
 SCREEN_WIDTH, SCREEN_HEIGHT = arcade.get_display_size()[0] - 66, arcade.get_display_size()[1] - 234
 SCREEN_TITLE = "Angry Capybaras"
 
-CAPYBARA_SCALING = 1.0
-PELICAN_SCALING = 0.7
-TILE_SCALING = 1.0
+ENEMY_SCALING = 0.7
+FLOOR_SCALING = 1.0
+TILE_SCALING = 1
 
 PLAYER_START_X = 250
 PLAYER_START_Y = 250
+PLAYER_COLLISION_TYPE = 1
+BOX_COLLISION_TYPE = 2
+FLOOR_COLLISION_TYPE = 3
 
 # Physics force used to move the player. Higher number, faster accelerating.
 PLAYER_JUMP_FORCE = 100
+MOVEMENT_SPEED = 5
 
 GRAVITY = (0, -3000)
 DAMPING = 0.7
-PLAYER_DAMPING = 0.01
-PLAYER_MASS = 0.01
-PLAYER_FRICTION = 0.6
 WALL_FRICTION = 0.6
+BOX_FRICTION = 0.6
+BOX_MASS = 20
 
+PLAYER_DAMPING = 0.01
+PLAYER_MASS = 25
+PLAYER_FRICTION = 0.9
+PLAYER_ELASTICITY = 0.9
+PLAYER_GRAVITY = 0, -900
 PLAYER_MAX_VELOCITY = 2000
+
+ENEMY_DAMPING = 0.01
+ENEMY_MASS = 0.1
+ENEMY_FRICTION = 0.6
+ENEMY_MAX_VELOCITY = 500
 
 
 class MainMenu(arcade.View):
@@ -94,23 +112,27 @@ class GameView(arcade.View):
         """ Init """
         super().__init__()
 
-        self.background = None
+        self.in_drag = False
 
-        self.tile_map = None
-        self.scene: arcade.Scene = None
+        self.background: Optional[arcade.Texture] = None
+
+        self.scene: Optional[arcade.Scene] = None
+        self.rope_shape_list: Optional[arcade.ShapeElementList] = None
+        self.rope_shape: Optional[arcade.Shape] = None
 
         # Track the current state of what key is pressed
-        self.left_pressed = False
+        self.left_pressed= False
         self.right_pressed = False
         self.up_pressed = False
         self.down_pressed = False
         self.jump_pressed = False
+        self.player_was_launched = False
 
-        self.physics_engine = None
+        self.physics_engine: Optional[arcade.PymunkPhysicsEngine] = None
         self.level = 0
-        self.score = None  # или 0
+        self.score = None  # или 0 или вообще убрать, если в сетапе такое же значение (0)
         self.reset_score = True
-        self.camera = None
+        self.camera: Optional[arcade.Camera] = None
 
         self.jump_sound = arcade.load_sound(':resources:sounds/jump3.wav')
         self.game_over_sound = arcade.load_sound(':resources:sounds/lose5.wav')
@@ -119,136 +141,180 @@ class GameView(arcade.View):
 
         self.window.set_mouse_visible(True)
 
+        self.space = pm.Space()
+        self.space.gravity = (0, -0.15)
+        self.force = (0,0)
+
     def setup(self):
         """ Set up everything """
         # Create the sprite lists
 
         self.background = arcade.load_texture('resources/backgrounds/winter_forest.png')
         self.camera = arcade.Camera(self.window.width, self.window.height)
+        self.score = 0
 
+        self.rope_shape_list = arcade.ShapeElementList()
         self.scene = arcade.Scene()
         self.scene.add_sprite_list('Player')
         self.scene.add_sprite_list('Floor', use_spatial_hash=True)
-        self.scene.add_sprite_list('Constructions', use_spatial_hash=True)
+        self.scene.add_sprite_list('Box', use_spatial_hash=True)
+
+        # Set up the floor
+        texture = arcade.load_texture("resources/physics_assets/PNG/Metal elements/elementMetal012.png")
+        floor_image_size = texture.size
+        floor_level = floor_image_size[1]
+        for x in range(0, SCREEN_WIDTH + 1, floor_image_size[0]):
+            body_floor = pm.Body(body_type=pm.Body.STATIC)
+            body_floor.position = x, floor_image_size[1] // 2
+            shape_floor = pm.Poly.create_box(body=body_floor, size=(140, 70))
+            shape_floor.friction = WALL_FRICTION
+            shape_floor.collision_type = FLOOR_COLLISION_TYPE
+            self.space.add(body_floor, shape_floor)
+            floor = Floor("resources/physics_assets/PNG/Metal elements/elementMetal012.png", shape_floor)
+            shape_floor.data = floor
+            self.scene.add_sprite('Floor', floor)
+
+        # Set up the sling
+        texture = arcade.load_texture("resources/level_sprites/sling_idle.png")
+        center_x = SCREEN_WIDTH // 8
+        center_y = floor_level + texture.height // 2
+        sling_x, sling_y = int(center_x), int(center_y)
+        self.sling = Sling(center_x=sling_x, center_y=sling_y)
+        self.scene.add_sprite('Sling', self.sling)
 
         # Set up the player
-        self.player_sprite = arcade.Sprite(
-            "C:/Users/dasha/PycharmProjects/AngryCapybaras/resources/player_sprites/christmas_capybara.png",
-            scale=CAPYBARA_SCALING, flipped_horizontally=True)
-        self.player_sprite.center_x = PLAYER_START_X
-        self.player_sprite.center_y = PLAYER_START_Y
+        moment = pm.moment_for_box(mass=PLAYER_MASS, size=(95, 80))
+        self.body = pm.Body(mass=PLAYER_MASS, moment=moment)
+        self.body.position = self.sling.center_x + 50, self.sling.center_y + 80
+        self.shape = pm.Poly.create_box(body=self.body, size=(86, 65))
+        self.shape.friction = PLAYER_FRICTION
+        self.shape.elasticity = PLAYER_ELASTICITY
+        self.shape.collision_type = PLAYER_COLLISION_TYPE
+        self.player_sprite = Capybara(self.shape)
+        self.player_sprite.in_sling = True
+        self.shape.data = self.player_sprite
+
+        # self.player_sprite = arcade.Sprite(
+        #     "resources/player_sprites/christmas_capybara.png",
+        #     scale=PLAYER_SCALING, flipped_horizontally=True)
+        # self.player_sprite.center_x = self.sling.center_x + 13
+        # self.player_sprite.center_y = self.sling.center_y + 44
+
         self.scene.add_sprite('Player', self.player_sprite)
 
-        # Set up the walls
-        for x in range(0, SCREEN_WIDTH + 1, SPRITE_SIZE):
-            wall = arcade.Sprite(":resources:images/tiles/grassCenter.png",
-                                 scale=SPRITE_SCALING_PLAYER)
-            wall.center_x = x
-            wall.center_y = 0
-            self.scene.add_sprite('Floor', wall)
 
-            wall = arcade.Sprite(":resources:images/tiles/grassCenter.png",
-                                 scale=SPRITE_SCALING_PLAYER)
-            wall.center_x = x
-            wall.center_y = SCREEN_HEIGHT - 200
-            self.scene.add_sprite('Floor', wall)
+        # Set up the box constructions
+        texture = arcade.load_texture("resources/level_sprites/elementWood010.png")
+        box_image_size = texture.size
+        tile_size = (int(box_image_size[0] * TILE_SCALING), int(box_image_size[1] * TILE_SCALING))
+        moment = pm.moment_for_box(mass=BOX_MASS, size=(70, 70))
+        for y in range(floor_level + tile_size[1] // 2, floor_level + 200, tile_size[1]):
+            body_box = pm.Body(mass=BOX_MASS, moment=moment)
+            body_box.position = SCREEN_WIDTH // 2, y
+            shape_box = pm.Poly.create_box(body=body_box, size=(70, 70))
+            shape_box.friction = BOX_FRICTION
+            shape_box.elasticity = 0.9
+            shape_box.collision_type = BOX_COLLISION_TYPE
+            self.space.add(body_box, shape_box)
+            box = Box(shape_box)
+            shape_box.data = box
+            self.scene.add_sprite('Box', box)
 
-        self.wall_list = arcade.SpriteList()
-        # Set up the walls
-        for y in range(SPRITE_SIZE, SCREEN_HEIGHT, SPRITE_SIZE):
-            wall = arcade.Sprite(":resources:images/tiles/grassCenter.png",
-                                 scale=SPRITE_SCALING_PLAYER)
-            wall.center_x = 0
-            wall.center_y = y
-            self.scene.add_sprite('Floor', wall)
-
-            wall = arcade.Sprite(":resources:images/tiles/grassCenter.png",
-                                 scale=SPRITE_SCALING_PLAYER)
-            wall.center_x = SCREEN_WIDTH
-            wall.center_y = y
-            self.scene.add_sprite('Floor', wall)
+        # Set up the enemy
+        self.enemy_sprite = arcade.Sprite(
+            "resources/enemy_sprites/pelican_sitting.png",
+            scale=ENEMY_SCALING)
+        self.enemy_sprite.center_x = SCREEN_WIDTH // 2 + 150
+        self.enemy_sprite.center_y = floor_level + self.enemy_sprite.height // 2
+        self.scene.add_sprite('Enemies', self.enemy_sprite)
 
         # Create the physics engine
-        self.physics_engine = PymunkPhysicsEngine(damping=DAMPING,
-                                                  gravity=GRAVITY)
+        # self.physics_engine = PymunkPhysicsEngine(damping=DAMPING,
+        #                                           gravity=GRAVITY
+        #                                           )
 
-        def rock_hit_handler(sprite_a, sprite_b, arbiter, space, data):
-            """ Called for bullet/rock collision """
-            bullet_shape = arbiter.shapes[0]
-            bullet_sprite = self.physics_engine.get_sprite_for_shape(bullet_shape)
-            bullet_sprite.remove_from_sprite_lists()
-            print("Rock")
+        def player_box_collision_handler(arbiter: pm.Arbiter, space: pm.Space, data):
+            """ Called for player/box collision """
+            player_shape, box_shape = arbiter.shapes
+            player: Capybara = player_shape.data
+            player.health = 0
+            box: Box = box_shape.data
+            box.health -= player.damage
 
-        def wall_hit_handler(sprite_a, sprite_b, arbiter, space, data):
-            """ Called for bullet/rock collision """
-            bullet_shape = arbiter.shapes[0]
-            bullet_sprite = self.physics_engine.get_sprite_for_shape(bullet_shape)
-            bullet_sprite.remove_from_sprite_lists()
-            print("Wall")
+        def box_floor_collision_handler(arbiter: pm.Arbiter, space: pm.Space, data):
+            """ Called for box/floor collision """
+            box_shape, floor_shape = arbiter.shapes
+            box: Box = box_shape.data
+            floor: Floor = floor_shape.data
+            body: pm.Body = box.pymunk_shape.body
+            kinetic = body.kinetic_energy * body.velocity
+            if box.pymunk_shape.body.kinetic_energy < 10.0:
+                return
+            box.health -= floor.damage
+            print(f'kinetic energy: {box.pymunk_shape.body.kinetic_energy}')
 
-        self.physics_engine.add_collision_handler("bullet", "rock", post_handler=rock_hit_handler)
-        self.physics_engine.add_collision_handler("bullet", "wall", post_handler=wall_hit_handler)
+        # self.physics_engine.add_collision_handler("bullet", "rock", post_handler=rock_hit_handler)
+        # self.physics_engine.add_collision_handler("player", "wall", post_handler=wall_hit_handler)
+        player_box_collision = self.space.add_collision_handler(PLAYER_COLLISION_TYPE, BOX_COLLISION_TYPE)
+        player_box_collision.post_solve = player_box_collision_handler
 
-        # Add the player.
-        # For the player, we set the damping to a lower value, which increases
-        # the damping rate. This prevents the character from traveling too far
-        # after the player lets off the movement keys.
-        # Setting the moment to PymunkPhysicsEngine.MOMENT_INF prevents it from
-        # rotating.
-        # Friction normally goes between 0 (no friction) and 1.0 (high friction)
-        # Friction is between two objects in contact. It is important to remember
-        # in top-down games that friction moving along the 'floor' is controlled
-        # by damping.
-        self.physics_engine.add_sprite(self.player_sprite,
-                                       friction=PLAYER_FRICTION,
-                                       mass=PLAYER_MASS,
-                                       moment_of_inertia=PymunkPhysicsEngine.MOMENT_INF,
-                                       damping=PLAYER_DAMPING,
-                                       collision_type="player",
-                                       max_velocity=PLAYER_MAX_VELOCITY)
+        #if self.player_was_launched:
+        #print(self.player_was_launched)
+        box_floor_collision = self.space.add_collision_handler(BOX_COLLISION_TYPE, FLOOR_COLLISION_TYPE)
+        box_floor_collision.post_solve = box_floor_collision_handler
 
-        # Create the walls.
-        # By setting the body type to PymunkPhysicsEngine.STATIC the walls can't
-        # move.
-        # Movable objects that respond to forces are PymunkPhysicsEngine.DYNAMIC
-        # PymunkPhysicsEngine.KINEMATIC objects will move, but are assumed to be
-        # repositioned by code and don't respond to physics forces.
-        # Dynamic is default.
-        self.physics_engine.add_sprite_list(self.scene.get_sprite_list('Floor'),
-                                            friction=WALL_FRICTION,
-                                            collision_type="wall",
-                                            body_type=PymunkPhysicsEngine.STATIC)
 
     def on_show_view(self):
         self.setup()
 
-    def on_key_press(self, key, modifiers):
-        """Called whenever a key is pressed. """
+    def on_mouse_drag(self, x: int, y: int, dx, dy, buttons: int, modifiers: int):
+        if buttons == arcade.MOUSE_BUTTON_LEFT:
+            list_capybara = arcade.get_sprites_at_point(point=(x, y), sprite_list=self.scene['Player'])
+            if len(list_capybara) > 0:
+                self.sling.set_drag(x, y)
+                cur_capybara: arcade.Sprite = list_capybara[0]
+                cur_capybara: Capybara
+                if cur_capybara.in_sling:
+                    mouse_pos = pm.Vec2d(dx, dy)
+                    our_pos = pm.Vec2d(self.player_sprite.pymunk_shape.body.position.x,
+                                       self.player_sprite.pymunk_shape.body.position.y)
+                    direct = (mouse_pos - our_pos)
+                    self.force = (-direct.x, -direct.y)
+                    self.in_drag = True
+                    self.sling.dragged = True
+                    cur_capybara.pymunk_shape.body.position = x, y
 
-        if key == arcade.key.UP:
-            self.up_pressed = True
-        elif key == arcade.key.DOWN:
-            self.down_pressed = True
-        elif key == arcade.key.LEFT:
-            self.left_pressed = True
-        elif key == arcade.key.RIGHT:
-            self.right_pressed = True
-        elif key == arcade.key.J:
-            force = (PLAYER_JUMP_FORCE, PLAYER_JUMP_FORCE)
-            self.physics_engine.apply_impulse(self.player_sprite, force)
-            # self.jump_pressed = True
+    def on_mouse_release(self, x: int, y: int, button: int, modifiers: int):
+        if button == arcade.MOUSE_BUTTON_LEFT:
+            self.sling.cancel_drag()
+            if self.in_drag:
+                self.space.add(self.body, self.shape)
+            self.in_drag = False
+            self.sling.dragged = False
+            self.body.apply_impulse_at_local_point(impulse=self.force)
 
-    def on_key_release(self, key, modifiers):
-        """Called when the user releases a key. """
+    def on_mouse_press(self, x: int, y: int, button: int, modifiers: int):
+        if button == arcade.MOUSE_BUTTON_RIGHT:
+            game_view = GameView()
+            self.window.show_view(game_view)
+        if button == arcade.MOUSE_BUTTON_MIDDLE:
+            print(x, y)
 
-        if key == arcade.key.UP:
-            self.up_pressed = False
-        elif key == arcade.key.DOWN:
-            self.down_pressed = False
-        elif key == arcade.key.LEFT:
-            self.left_pressed = False
-        elif key == arcade.key.RIGHT:
-            self.right_pressed = False
+    def endpoints_to_vector(self, sling_x: int, sling_y: int, x_mouse: int, y_mouse: int) -> Vec2d:
+        a = sling_x - x_mouse
+        b = sling_y - y_mouse
+
+        return Vec2d(a, b)
+
+    def calculating_impulse(self, vector: Vec2d) -> tuple[float, float]:
+        if vector[0] == 0:
+            angle = math.atan(vector[1] / (1e-15))
+        else:
+            angle = math.atan(vector[1] / vector[0])
+
+        return vector.__abs__(), angle
+
+
 
     def center_camera_to_player(self):
         screen_center_x = self.player_sprite.center_x - (self.camera.viewport_width / 2)
@@ -262,33 +328,28 @@ class GameView(arcade.View):
 
         self.camera.move_to(player_centered, 0.2)
 
+
+
     def on_update(self, delta_time):
         """ Movement and game logic """
 
-        # Calculate speed based on the keys pressed
-        self.player_sprite.change_x = 0
-        self.player_sprite.change_y = 0
 
-        if self.up_pressed and not self.down_pressed:
-            force = (0, PLAYER_JUMP_FORCE)
-            self.physics_engine.apply_force(self.player_sprite, force)
-        elif self.down_pressed and not self.up_pressed:
-            force = (0, -PLAYER_JUMP_FORCE)
-            self.physics_engine.apply_force(self.player_sprite, force)
-        if self.left_pressed and not self.right_pressed:
-            self.player_sprite.change_x = -MOVEMENT_SPEED
-            force = (-PLAYER_JUMP_FORCE, 0)
-            self.physics_engine.apply_force(self.player_sprite, force)
-        elif self.right_pressed and not self.left_pressed:
-            force = (PLAYER_JUMP_FORCE, 0)
-            self.physics_engine.apply_force(self.player_sprite, force)
-
-        # --- Move items in the physics engine
         for _ in range(9):
-            self.physics_engine.step(delta_time / 10, False)
+            self.space.step(1 / 10)
 
-        self.physics_engine.step(delta_time / 10, True)
+        self.space.step(1 / 10)
 
+        self.scene.update_animation(delta_time, ['Player', 'Box', 'Sling'])
+        # self.scene.update(['Player'])
+
+        self.player_sprite.center_x = self.player_sprite.pymunk_shape.body.position.x
+        self.player_sprite.center_y = self.player_sprite.pymunk_shape.body.position.y
+        # self.player_sprite.angle = math.degrees(self.player_sprite.pymunk_shape.body.angle)
+
+        for box in self.scene['Box']:
+            box: Box = box
+            box.center_x = box.pymunk_shape.body.position.x
+            box.center_y = box.pymunk_shape.body.position.y
     def on_draw(self):
         """ Draw everything """
         self.clear()
@@ -297,6 +358,15 @@ class GameView(arcade.View):
         arcade.draw_lrwh_rectangle_textured(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, self.background)
 
         self.scene.draw()
+        self.rope_shape_list.draw()
+
+        self.sling.draw_sling()
+
+        #print('пук')
+        #print(len(self.rope_shape_list))
+        # if len(self.rope_shape_list) > 0:
+        #     self.rope_shape_list.remove(self.rope_shape)
+        #print(len(self.rope_shape_list))
 
 
 def main():
