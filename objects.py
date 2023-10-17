@@ -60,6 +60,7 @@ class Sling(arcade.Sprite):
         super().__init__()
         self.center_x = center_x
         self.center_y = center_y
+        self.sling_nest = center_x + 55, center_y + 75
 
         self.x = 0
         self.y = 0
