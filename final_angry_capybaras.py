@@ -115,6 +115,7 @@ class GameView(arcade.View):
         super().__init__()
 
         self.in_drag = False
+        self.right_place = False
 
         self.background: Optional[arcade.Texture] = None
 
@@ -277,7 +278,11 @@ class GameView(arcade.View):
 
     def on_mouse_drag(self, x: int, y: int, dx, dy, buttons: int, modifiers: int):
         if buttons == arcade.MOUSE_BUTTON_LEFT:
+            if self.cur_capybara_shape.body not in self.space.bodies:
+                self.space.gravity = (0, 0)
+                self.space.add(self.cur_capybara_shape.body, self.cur_capybara_shape)
             if self.cur_capybara_shape.point_query(p=(x, y)).distance < 0:
+                self.right_place = True
                 self.sling.set_drag(x, y)
                 if self.cur_player_sprite.in_sling:
                     # print(f'Позиция спрайта {self.player_sprite.position}')
@@ -292,9 +297,11 @@ class GameView(arcade.View):
                     self.cur_capybara_shape.body.position = x, y
             else:
                 self.sling.cancel_drag()
+                self.right_place = False
+            self.space.remove(self.cur_capybara_shape.body, self.cur_capybara_shape)
 
     def on_mouse_release(self, x: int, y: int, button: int, modifiers: int):
-        if button == arcade.MOUSE_BUTTON_LEFT:
+        if button == arcade.MOUSE_BUTTON_LEFT and self.right_place:
             self.sling.cancel_drag()
             if self.in_drag:
                 self.space.gravity = (0, -0.15)
