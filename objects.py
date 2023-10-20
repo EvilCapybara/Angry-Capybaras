@@ -9,6 +9,7 @@ class Capybara(arcade.Sprite):
         self.height = 80
         self.pymunk_shape = pymunk_shape
         self.in_sling = False
+        self.in_air = False
         self.health = 10
         self.damage = 12
 

@@ -146,7 +146,7 @@ class GameView(arcade.View):
 
         self.space = pm.Space()
         self.space.gravity = (0, 0)
-        self.force = (0,0)
+        self.force = (0, 0)
 
     def setup(self):
         """ Set up everything """
@@ -206,10 +206,10 @@ class GameView(arcade.View):
 
         self.cur_capybara_shape = self.player_dictionary[PLAYER_NUMBER]
         self.cur_capybara_shape.body.position = self.sling.sling_nest
-        self.player_sprite: Capybara = self.cur_capybara_shape.data
-        self.player_sprite.in_sling = True
+        self.cur_player_sprite: Capybara = self.cur_capybara_shape.data
+        self.cur_player_sprite.in_sling = True
 
-        self.space.add(self.cur_capybara_shape.body, self.cur_capybara_shape)
+        # self.space.add(self.cur_capybara_shape.body, self.cur_capybara_shape)
 
         # Set up the box constructions
         texture = arcade.load_texture("resources/level_sprites/elementWood010.png")
@@ -259,7 +259,7 @@ class GameView(arcade.View):
             if box.pymunk_shape.body.kinetic_energy < 10.0:
                 return
             box.health -= floor.damage
-            print(f'kinetic energy: {box.pymunk_shape.body.kinetic_energy}')
+            # print(f'kinetic energy: {box.pymunk_shape.body.kinetic_energy}')
 
         # self.physics_engine.add_collision_handler("bullet", "rock", post_handler=rock_hit_handler)
         # self.physics_engine.add_collision_handler("player", "wall", post_handler=wall_hit_handler)
@@ -278,12 +278,8 @@ class GameView(arcade.View):
     def on_mouse_drag(self, x: int, y: int, dx, dy, buttons: int, modifiers: int):
         if buttons == arcade.MOUSE_BUTTON_LEFT:
             if self.cur_capybara_shape.point_query(p=(x, y)).distance < 0:
-            # list_capybara = arcade.get_sprites_at_point(point=(x, y), sprite_list=self.scene['Player'])
-            # if len(list_capybara) > 0:
                 self.sling.set_drag(x, y)
-                # cur_capybara: arcade.Sprite = list_capybara[0]
-                # cur_capybara: Capybara
-                if self.player_sprite.in_sling:
+                if self.cur_player_sprite.in_sling:
                     # print(f'Позиция спрайта {self.player_sprite.position}')
                     # print(f'Позиция шейпа {self.cur_capybara_shape.body.position}')
                     mouse_pos = pm.Vec2d(dx, dy)
@@ -302,15 +298,16 @@ class GameView(arcade.View):
             self.sling.cancel_drag()
             if self.in_drag:
                 self.space.gravity = (0, -0.15)
+                self.space.add(self.cur_capybara_shape.body, self.cur_capybara_shape)
                 self.cur_capybara_shape.body.activate()
-            #    self.space.add(self.cur_capybara_shape.body, self.cur_capybara_shape)
+                opposing_gravity = (0, 0.15)
+                self.cur_capybara_shape.body.apply_force_at_local_point(opposing_gravity)
             self.in_drag = False
+            self.cur_player_sprite.in_sling = False
+            self.cur_player_sprite.in_air = True
             self.sling.dragged = False
             self.player_counter += 1
             self.cur_capybara_shape.body.apply_impulse_at_local_point(impulse=self.force)
-            # self.cur_capybara = self.player_dictionary[PLAYER_NUMBER - self.player_counter]
-            # self.cur_capybara.pymunk_shape.body.position = self.sling.sling_nest
-            # self.cur_capybara.in_sling = True
 
     def on_mouse_press(self, x: int, y: int, button: int, modifiers: int):
         if button == arcade.MOUSE_BUTTON_RIGHT:
@@ -352,7 +349,6 @@ class GameView(arcade.View):
     def on_update(self, delta_time):
         """ Movement and game logic """
 
-
         for _ in range(9):
             self.space.step(1 / 10)
 
@@ -361,14 +357,33 @@ class GameView(arcade.View):
         self.scene.update_animation(delta_time, ['Player', 'Box', 'Sling'])
         # self.scene.update(['Player'])
 
-        self.player_sprite.center_x = self.player_sprite.pymunk_shape.body.position.x
-        self.player_sprite.center_y = self.player_sprite.pymunk_shape.body.position.y
-        # self.player_sprite.angle = math.degrees(self.player_sprite.pymunk_shape.body.angle)
+        for player in self.scene['Player']:
+            player: Capybara = player
+            player.center_x = player.pymunk_shape.body.position.x
+            player.center_y = player.pymunk_shape.body.position.y
+            # self.cur_player_sprite.angle = math.degrees(self.cur_capybara_shape.body.angle)
+
 
         for box in self.scene['Box']:
             box: Box = box
             box.center_x = box.pymunk_shape.body.position.x
             box.center_y = box.pymunk_shape.body.position.y
+
+        # next player
+        if self.cur_player_sprite.in_air:
+            threshold_velocity = 1.0
+            if self.cur_capybara_shape.body.velocity.get_length_sqrd() < threshold_velocity:
+                if self.player_counter < PLAYER_NUMBER:
+                    self.cur_capybara_shape = self.player_dictionary[PLAYER_NUMBER - self.player_counter]
+                    self.cur_capybara_shape.body.position = self.sling.sling_nest
+                    self.cur_player_sprite: Capybara = self.cur_capybara_shape.data
+                    self.cur_player_sprite.in_sling = True
+                    # self.space.add(self.cur_capybara_shape.body, self.cur_capybara_shape)
+                else:
+                    game_view = GameView()
+                    self.window.show_view(game_view)
+
+
     def on_draw(self):
         """ Draw everything """
         self.clear()
@@ -377,6 +392,7 @@ class GameView(arcade.View):
         arcade.draw_lrwh_rectangle_textured(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, self.background)
 
         self.scene.draw()
+        self.scene['Player'].draw()
         self.rope_shape_list.draw()
 
         self.sling.draw_sling()
