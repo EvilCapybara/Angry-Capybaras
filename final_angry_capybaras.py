@@ -12,7 +12,7 @@ import os.path  # ???
 from typing import Optional
 
 import objects
-from objects import Capybara, Floor, Box, Sling
+from objects import Capybara, Enemy, Floor, Box, Sling
 
 
 PLAYER_IMAGE_SIZE = 128
@@ -31,8 +31,9 @@ TILE_SCALING = 1
 PLAYER_START_X = 250
 PLAYER_START_Y = 250
 PLAYER_COLLISION_TYPE = 1
-BOX_COLLISION_TYPE = 2
-FLOOR_COLLISION_TYPE = 3
+ENEMY_COLLISION_TYPE = 2
+BOX_COLLISION_TYPE = 3
+FLOOR_COLLISION_TYPE = 4
 
 # Physics force used to move the player. Higher number, faster accelerating.
 PLAYER_JUMP_FORCE = 100
@@ -161,6 +162,7 @@ class GameView(arcade.View):
         self.scene = arcade.Scene()
         self.scene.add_sprite_list('Sling')
         self.scene.add_sprite_list_after('Player', 'Sling')
+        self.scene.add_sprite_list('Enemy', use_spatial_hash=True)
         self.scene.add_sprite_list('Floor', use_spatial_hash=True)
         self.scene.add_sprite_list('Box', use_spatial_hash=True)
 
@@ -210,14 +212,12 @@ class GameView(arcade.View):
         self.cur_player_sprite: Capybara = self.cur_capybara_shape.data
         self.cur_player_sprite.in_sling = True
 
-        # self.space.add(self.cur_capybara_shape.body, self.cur_capybara_shape)
-
         # Set up the box constructions
         texture = arcade.load_texture("resources/level_sprites/elementWood010.png")
         box_image_size = texture.size
-        tile_size = (int(box_image_size[0] * TILE_SCALING), int(box_image_size[1] * TILE_SCALING))
-        moment = pm.moment_for_box(mass=BOX_MASS, size=(70, 70))
-        for y in range(floor_level + tile_size[1] // 2, floor_level + 200, tile_size[1]):
+        box_size = (int(box_image_size[0] * TILE_SCALING), int(box_image_size[1] * TILE_SCALING))
+        moment = pm.moment_for_box(mass=BOX_MASS, size=box_size)
+        for y in range(floor_level + box_size[1] // 2, floor_level + 200, box_size[1]):
             body_box = pm.Body(mass=BOX_MASS, moment=moment)
             body_box.position = SCREEN_WIDTH // 2, y
             shape_box = pm.Poly.create_box(body=body_box, size=(70, 70))
@@ -230,17 +230,19 @@ class GameView(arcade.View):
             self.scene.add_sprite('Box', box)
 
         # Set up the enemy
-        self.enemy_sprite = arcade.Sprite(
-            "resources/enemy_sprites/pelican_sitting.png",
-            scale=ENEMY_SCALING)
-        self.enemy_sprite.center_x = SCREEN_WIDTH // 2 + 150
-        self.enemy_sprite.center_y = floor_level + self.enemy_sprite.height // 2
-        self.scene.add_sprite('Enemies', self.enemy_sprite)
-
-        # Create the physics engine
-        # self.physics_engine = PymunkPhysicsEngine(damping=DAMPING,
-        #                                           gravity=GRAVITY
-        #                                           )
+        texture = arcade.load_texture("resources/enemy_sprites/pelican_sitting.png")
+        enemy_size = (int(texture.size[0] * ENEMY_SCALING), int(texture.size[1] * ENEMY_SCALING))
+        moment = pm.moment_for_box(mass=ENEMY_MASS, size=enemy_size)
+        body_enemy = pm.Body(mass=ENEMY_MASS, moment=moment)
+        body_enemy.position = SCREEN_WIDTH // 2 + 150, floor_level + enemy_size[1] // 2
+        shape_enemy = pm.Poly.create_box(body=body_enemy, size=enemy_size)
+        shape_enemy.friction = ENEMY_FRICTION
+        shape_enemy.elasticity = 0.9
+        shape_enemy.collision_type = ENEMY_COLLISION_TYPE
+        self.space.add(body_enemy, shape_enemy)
+        self.enemy = Enemy(shape_enemy)
+        shape_enemy.data = self.enemy
+        self.scene.add_sprite('Enemy', self.enemy)
 
         def player_box_collision_handler(arbiter: pm.Arbiter, space: pm.Space, data):
             """ Called for player/box collision """
@@ -249,6 +251,8 @@ class GameView(arcade.View):
             player.health = 0
             box: Box = box_shape.data
             box.health -= player.damage
+
+        
 
         def box_floor_collision_handler(arbiter: pm.Arbiter, space: pm.Space, data):
             """ Called for box/floor collision """
@@ -361,7 +365,7 @@ class GameView(arcade.View):
 
         self.space.step(1 / 10)
 
-        self.scene.update_animation(delta_time, ['Player', 'Box', 'Sling'])
+        self.scene.update_animation(delta_time, ['Player', 'Enemy', 'Box', 'Sling'])
         # self.scene.update(['Player'])
 
         for player in self.scene['Player']:

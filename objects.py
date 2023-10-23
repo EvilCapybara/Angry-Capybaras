@@ -1,5 +1,11 @@
 import arcade
 import pymunk as pm
+# from final_angry_capybaras import ENEMY_SCALING
+ENEMY_SCALING = 0.8
+
+
+def load_texture_pair(filename):
+    return [arcade.load_texture(filename), arcade.load_texture(filename, flipped_horizontally=True)]
 
 
 class Capybara(arcade.Sprite):
@@ -22,6 +28,34 @@ class Capybara(arcade.Sprite):
         self.texture = self.player_normal_texture
         if self.health == 0:
             self.texture = self.player_dead_texture
+
+
+class Enemy(arcade.AnimatedTimeBasedSprite):
+    def __init__(self, pymunk_shape):
+        super().__init__(center_x=pymunk_shape.body.position.x,
+                         center_y=pymunk_shape.body.position.y,
+                         scale=ENEMY_SCALING)
+        self.pymunk_shape = pymunk_shape
+        self.health = 10
+        self.damage = 10
+
+        main_path = 'resources/enemy_sprites/'
+        self.enemy_normal_texture_pair = load_texture_pair(f'{main_path}pelican_sitting.png')
+        self.enemy_normal_texture_left, self.enemy_normal_texture_right = self.enemy_normal_texture_pair
+        self.enemy_dead_texture = arcade.load_texture(f'{main_path}pelican_isDead.png')
+        self.texture = self.enemy_normal_texture_left
+
+        self.cur_texture = -1
+        self.should_update_walk = 0
+
+    def update_animation(self, delta_time: float = 1 / 60):
+        if self.should_update_walk == 0:
+            self.cur_texture += 1
+            if self.cur_texture > 1:
+                self.cur_texture = 0
+            self.texture = self.enemy_normal_texture_pair[self.cur_texture]
+            self.should_update_walk = 100
+        self.should_update_walk -= 1
 
 
 class Floor(arcade.Sprite):
