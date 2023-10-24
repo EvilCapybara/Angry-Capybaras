@@ -39,7 +39,8 @@ FLOOR_COLLISION_TYPE = 4
 PLAYER_JUMP_FORCE = 100
 MOVEMENT_SPEED = 5
 
-GRAVITY = (0, -3000)
+GRAVITY = (0, -0.25)
+OPP_GRAVITY = (0, 0.25)
 DAMPING = 0.7
 WALL_FRICTION = 0.6
 BOX_FRICTION = 0.6
@@ -47,15 +48,15 @@ BOX_MASS = 20
 
 PLAYER_NUMBER = 3
 PLAYER_DAMPING = 0.01
-PLAYER_MASS = 25
+PLAYER_MASS = 20
 PLAYER_FRICTION = 0.9
-PLAYER_ELASTICITY = 0.9
+PLAYER_ELASTICITY = 0.4
 PLAYER_GRAVITY = 0, -900
 PLAYER_MAX_VELOCITY = 2000
 
 ENEMY_DAMPING = 0.01
 ENEMY_MASS = 0.1
-ENEMY_FRICTION = 0.6
+ENEMY_FRICTION = 0.9
 ENEMY_MAX_VELOCITY = 500
 
 
@@ -143,11 +144,13 @@ class GameView(arcade.View):
         self.game_over_sound = arcade.load_sound(':resources:sounds/lose5.wav')
         self.game_over_sound_player = None
         self.pelican_sound = arcade.load_sound('resources/sounds/pelican_sound.mp3')
+        self.explosion = arcade.load_animated_gif('resources/level_sprites/explosion.gif')
+
 
         self.window.set_mouse_visible(True)
 
         self.space = pm.Space()
-        self.space.gravity = (0, 0)
+        self.space.gravity = GRAVITY
         self.force = (0, 0)
 
     def setup(self):
@@ -234,10 +237,10 @@ class GameView(arcade.View):
         enemy_size = (int(texture.size[0] * ENEMY_SCALING), int(texture.size[1] * ENEMY_SCALING))
         moment = pm.moment_for_box(mass=ENEMY_MASS, size=enemy_size)
         body_enemy = pm.Body(mass=ENEMY_MASS, moment=moment)
-        body_enemy.position = SCREEN_WIDTH // 2 + 150, floor_level + enemy_size[1] // 2
+        body_enemy.position = SCREEN_WIDTH // 4 + 150, floor_level + enemy_size[1] // 2
         shape_enemy = pm.Poly.create_box(body=body_enemy, size=enemy_size)
         shape_enemy.friction = ENEMY_FRICTION
-        shape_enemy.elasticity = 0.9
+        shape_enemy.elasticity = 0.4
         shape_enemy.collision_type = ENEMY_COLLISION_TYPE
         self.space.add(body_enemy, shape_enemy)
         self.enemy = Enemy(shape_enemy)
@@ -252,7 +255,14 @@ class GameView(arcade.View):
             box: Box = box_shape.data
             box.health -= player.damage
 
-        
+        def player_enemy_collision_handler(arbiter: pm.Arbiter, space: pm.Space, data):
+            """ Called for player/enemy collision """
+            player_shape, enemy_shape = arbiter.shapes
+            player: Capybara = player_shape.data
+            player.health = 0
+            enemy: Enemy = enemy_shape.data
+            enemy.health -= player.damage
+            self.explosion.set_position(enemy.center_x, enemy.center_y)
 
         def box_floor_collision_handler(arbiter: pm.Arbiter, space: pm.Space, data):
             """ Called for box/floor collision """
@@ -266,13 +276,13 @@ class GameView(arcade.View):
             box.health -= floor.damage
             # print(f'kinetic energy: {box.pymunk_shape.body.kinetic_energy}')
 
-        # self.physics_engine.add_collision_handler("bullet", "rock", post_handler=rock_hit_handler)
-        # self.physics_engine.add_collision_handler("player", "wall", post_handler=wall_hit_handler)
+
         player_box_collision = self.space.add_collision_handler(PLAYER_COLLISION_TYPE, BOX_COLLISION_TYPE)
         player_box_collision.post_solve = player_box_collision_handler
 
-        #if self.player_was_launched:
-        #print(self.player_was_launched)
+        player_enemy_collision = self.space.add_collision_handler(PLAYER_COLLISION_TYPE, ENEMY_COLLISION_TYPE)
+        player_enemy_collision.post_solve = player_enemy_collision_handler
+
         box_floor_collision = self.space.add_collision_handler(BOX_COLLISION_TYPE, FLOOR_COLLISION_TYPE)
         box_floor_collision.post_solve = box_floor_collision_handler
 
@@ -283,7 +293,7 @@ class GameView(arcade.View):
     def on_mouse_drag(self, x: int, y: int, dx, dy, buttons: int, modifiers: int):
         if buttons == arcade.MOUSE_BUTTON_LEFT:
             if self.cur_capybara_shape.body not in self.space.bodies:
-                self.space.gravity = (0, 0)
+                self.space.gravity = GRAVITY
                 self.space.add(self.cur_capybara_shape.body, self.cur_capybara_shape)
             if self.cur_capybara_shape.point_query(p=(x, y)).distance < 0:
                 self.right_place = True
@@ -308,11 +318,11 @@ class GameView(arcade.View):
         if button == arcade.MOUSE_BUTTON_LEFT and self.right_place:
             self.sling.cancel_drag()
             if self.in_drag:
-                self.space.gravity = (0, -0.15)
+                self.space.gravity = GRAVITY
                 self.space.add(self.cur_capybara_shape.body, self.cur_capybara_shape)
                 self.cur_capybara_shape.body.activate()
-                opposing_gravity = (0, 0.15)
-                self.cur_capybara_shape.body.apply_force_at_local_point(opposing_gravity)
+                opposing_gravity = OPP_GRAVITY
+                self.cur_capybara_shape.body.apply_force_at_local_point(OPP_GRAVITY)
             self.in_drag = False
             self.cur_player_sprite.in_sling = False
             self.cur_player_sprite.in_air = True
@@ -404,6 +414,7 @@ class GameView(arcade.View):
 
         self.scene.draw()
         self.scene['Player'].draw()
+        self.explosion.draw()
         self.rope_shape_list.draw()
 
         self.sling.draw_sling()
