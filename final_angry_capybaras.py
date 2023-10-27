@@ -310,17 +310,18 @@ class GameView(arcade.View):
                 if self.cur_player_sprite.in_sling:
                     # print(f'Позиция спрайта {self.player_sprite.position}')
                     # print(f'Позиция шейпа {self.cur_capybara_shape.body.position}')
-                    mouse_pos = pm.Vec2d(dx, dy)
-                    our_pos = pm.Vec2d(self.cur_capybara_shape.body.position.x,
-                                       self.cur_capybara_shape.body.position.y)
-                    print(our_pos, mouse_pos)
+                    mouse_pos = pm.Vec2d(x, y)
+                    # our_pos = pm.Vec2d(self.cur_capybara_shape.body.position.x,
+                    #                    self.cur_capybara_shape.body.position.y)
+                    our_pos = pm.Vec2d(self.sling.sling_nest[0], self.sling.sling_nest[1])
                     # initial direct is non-normalized vector
                     initial_direct = (mouse_pos - our_pos)
                     # direct is normalized vector
                     direct, distance = initial_direct.normalized_and_length()
                     # power is non-directed value of capybara's inertia
-                    power = self.player_moment * distance // 25000
+                    power = self.player_moment * distance // 15000
                     self.impulse = (-direct.x * power, -direct.y * power)
+                    print(self.impulse)
                     self.in_drag = True
                     self.sling.dragged = True
                     self.cur_capybara_shape.body.position = x, y
