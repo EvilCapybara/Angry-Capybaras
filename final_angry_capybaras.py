@@ -144,7 +144,8 @@ class GameView(arcade.View):
         self.game_over_sound = arcade.load_sound(':resources:sounds/lose5.wav')
         self.game_over_sound_player = None
         self.pelican_sound = arcade.load_sound('resources/sounds/pelican_sound.mp3')
-        self.explosion = arcade.load_animated_gif('resources/level_sprites/explosion.gif')
+        self.explosion: arcade.AnimatedTimeBasedSprite|None = None
+        self.explosion_last_frame: int = 0
 
 
         self.window.set_mouse_visible(True)
@@ -168,6 +169,7 @@ class GameView(arcade.View):
         self.scene.add_sprite_list('Enemy', use_spatial_hash=True)
         self.scene.add_sprite_list('Floor', use_spatial_hash=True)
         self.scene.add_sprite_list('Box', use_spatial_hash=True)
+
 
         # Set up the floor
         texture = arcade.load_texture("resources/physics_assets/PNG/Metal elements/elementMetal012.png")
@@ -262,7 +264,11 @@ class GameView(arcade.View):
             player.health = 0
             enemy: Enemy = enemy_shape.data
             enemy.health -= player.damage
-            self.explosion.set_position(enemy.center_x, enemy.center_y)
+            if not enemy.was_hit:
+                view: GameView = data["self"]
+                view.explosion = arcade.load_animated_gif('resources/level_sprites/explosion.gif')
+                view.explosion.set_position(enemy.center_x, enemy.center_y)
+                enemy.was_hit = True
 
         def box_floor_collision_handler(arbiter: pm.Arbiter, space: pm.Space, data):
             """ Called for box/floor collision """
@@ -279,12 +285,15 @@ class GameView(arcade.View):
 
         player_box_collision = self.space.add_collision_handler(PLAYER_COLLISION_TYPE, BOX_COLLISION_TYPE)
         player_box_collision.post_solve = player_box_collision_handler
+        player_box_collision.data["self"] = self
 
         player_enemy_collision = self.space.add_collision_handler(PLAYER_COLLISION_TYPE, ENEMY_COLLISION_TYPE)
         player_enemy_collision.post_solve = player_enemy_collision_handler
+        player_enemy_collision.data["self"] =  self
 
         box_floor_collision = self.space.add_collision_handler(BOX_COLLISION_TYPE, FLOOR_COLLISION_TYPE)
         box_floor_collision.post_solve = box_floor_collision_handler
+        box_floor_collision.data["self"] = self
 
 
     def on_show_view(self):
@@ -305,6 +314,7 @@ class GameView(arcade.View):
                     our_pos = pm.Vec2d(self.cur_capybara_shape.body.position.x,
                                        self.cur_capybara_shape.body.position.y)
                     direct = (mouse_pos - our_pos)
+                    distance = direct.get_length_sqrd()
                     self.force = (-direct.x * 1.5, -direct.y)
                     self.in_drag = True
                     self.sling.dragged = True
@@ -376,7 +386,13 @@ class GameView(arcade.View):
         self.space.step(1 / 10)
 
         self.scene.update_animation(delta_time, ['Player', 'Enemy', 'Box', 'Sling'])
-        # self.scene.update(['Player'])
+        if self.explosion is not None:
+            self.explosion.update_animation(delta_time)
+            if self.explosion.cur_frame_idx < self.explosion_last_frame:
+                self.explosion = None
+            self.explosion_last_frame = self.explosion.cur_frame_idx if self.explosion else 0
+
+                # self.scene.update(['Player'])
 
         for player in self.scene['Player']:
             player: Capybara = player
@@ -414,7 +430,8 @@ class GameView(arcade.View):
 
         self.scene.draw()
         self.scene['Player'].draw()
-        self.explosion.draw()
+        if self.explosion is not None:
+            self.explosion.draw()
         self.rope_shape_list.draw()
 
         self.sling.draw_sling()

@@ -39,6 +39,7 @@ class Enemy(arcade.Sprite):
                          scale=ENEMY_SCALING)
         self.pymunk_shape = pymunk_shape
         self.health = 12
+        self.was_hit = False
 
         main_path = 'resources/enemy_sprites/'
         self.enemy_normal_texture_pair = load_texture_pair(f'{main_path}pelican_sitting.png')
@@ -49,7 +50,7 @@ class Enemy(arcade.Sprite):
         self.should_update_walk = 0
 
     def update_animation(self, delta_time: float = 1 / 60):
-        if self.health > 0:
+        if not self.was_hit:
             if self.should_update_walk == 0:
                 self.cur_texture += 1
                 if self.cur_texture > 1:
