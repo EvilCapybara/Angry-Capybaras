@@ -48,7 +48,7 @@ BOX_MASS = 20
 
 PLAYER_NUMBER = 3
 PLAYER_DAMPING = 0.01
-PLAYER_MASS = 20
+PLAYER_MASS = 25
 PLAYER_FRICTION = 0.9
 PLAYER_ELASTICITY = 0.4
 PLAYER_GRAVITY = 0, -900
@@ -152,7 +152,7 @@ class GameView(arcade.View):
 
         self.space = pm.Space()
         self.space.gravity = GRAVITY
-        self.force = (0, 0)
+        # self.force = (0, 0)
 
     def setup(self):
         """ Set up everything """
@@ -197,10 +197,10 @@ class GameView(arcade.View):
         # Set up the player
         texture = arcade.load_texture('resources/player_sprites/christmas_capybara.png')
         player_image_size = texture.size
-        moment = pm.moment_for_box(mass=PLAYER_MASS, size=player_image_size)
+        self.player_moment = pm.moment_for_box(mass=PLAYER_MASS, size=player_image_size)
         self.player_dictionary = dict()
         for i in range(1, PLAYER_NUMBER + 1):
-            self.body = pm.Body(mass=PLAYER_MASS, moment=moment)
+            self.body = pm.Body(mass=PLAYER_MASS, moment=self.player_moment)
             self.body.position = 70 * i + texture.width // 2, floor_level + texture.height // 2
             self.shape = pm.Poly.create_box(body=self.body, size=player_image_size)
             self.shape.friction = PLAYER_FRICTION
@@ -313,9 +313,14 @@ class GameView(arcade.View):
                     mouse_pos = pm.Vec2d(dx, dy)
                     our_pos = pm.Vec2d(self.cur_capybara_shape.body.position.x,
                                        self.cur_capybara_shape.body.position.y)
-                    direct = (mouse_pos - our_pos)
-                    distance = direct.get_length_sqrd()
-                    self.force = (-direct.x * 1.5, -direct.y)
+                    print(our_pos, mouse_pos)
+                    # initial direct is non-normalized vector
+                    initial_direct = (mouse_pos - our_pos)
+                    # direct is normalized vector
+                    direct, distance = initial_direct.normalized_and_length()
+                    # power is non-directed value of capybara's inertia
+                    power = self.player_moment * distance // 25000
+                    self.impulse = (-direct.x * power, -direct.y * power)
                     self.in_drag = True
                     self.sling.dragged = True
                     self.cur_capybara_shape.body.position = x, y
@@ -338,7 +343,7 @@ class GameView(arcade.View):
             self.cur_player_sprite.in_air = True
             self.sling.dragged = False
             self.player_counter += 1
-            self.cur_capybara_shape.body.apply_impulse_at_local_point(impulse=self.force)
+            self.cur_capybara_shape.body.apply_impulse_at_local_point(impulse=self.impulse)
 
     def on_mouse_press(self, x: int, y: int, button: int, modifiers: int):
         if button == arcade.MOUSE_BUTTON_RIGHT:
@@ -392,8 +397,6 @@ class GameView(arcade.View):
                 self.explosion = None
             self.explosion_last_frame = self.explosion.cur_frame_idx if self.explosion else 0
 
-                # self.scene.update(['Player'])
-
         for player in self.scene['Player']:
             player: Capybara = player
             player.center_x = player.pymunk_shape.body.position.x
@@ -415,7 +418,6 @@ class GameView(arcade.View):
                     self.cur_capybara_shape.body.position = self.sling.sling_nest
                     self.cur_player_sprite: Capybara = self.cur_capybara_shape.data
                     self.cur_player_sprite.in_sling = True
-                    # self.space.add(self.cur_capybara_shape.body, self.cur_capybara_shape)
                 else:
                     game_view = GameView()
                     self.window.show_view(game_view)
@@ -436,19 +438,9 @@ class GameView(arcade.View):
 
         self.sling.draw_sling()
 
-        #print('пук')
-        #print(len(self.rope_shape_list))
-        # if len(self.rope_shape_list) > 0:
-        #     self.rope_shape_list.remove(self.rope_shape)
-        #print(len(self.rope_shape_list))
-
 
 def main():
     """ Main function """
-    # window = GameView(SCREEN_WIDTH, SCREEN_HEIGHT, SCREEN_TITLE)
-    # window.setup()
-    # arcade.run()
-
     window = arcade.Window(SCREEN_WIDTH, SCREEN_HEIGHT, SCREEN_TITLE)
     menu_view = MainMenu()
     window.show_view(menu_view)
