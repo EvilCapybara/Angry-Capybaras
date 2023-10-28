@@ -59,6 +59,8 @@ ENEMY_MASS = 0.1
 ENEMY_FRICTION = 0.9
 ENEMY_MAX_VELOCITY = 500
 
+MAX_ROPE_LENGTH = 250
+
 
 class MainMenu(arcade.View):
     """Class that manages the 'menu' view."""
@@ -263,12 +265,17 @@ class GameView(arcade.View):
             player: Capybara = player_shape.data
             player.health = 0
             enemy: Enemy = enemy_shape.data
+            initial_enemy_health = enemy.health
             enemy.health -= player.damage
+            # print(enemy.health)
             if not enemy.was_hit:
-                view: GameView = data["self"]
-                view.explosion = arcade.load_animated_gif('resources/level_sprites/explosion.gif')
-                view.explosion.set_position(enemy.center_x, enemy.center_y)
-                enemy.was_hit = True
+                if enemy.health < (0.3 * initial_enemy_health):
+                    view: GameView = data["self"]
+                    view.explosion = arcade.load_animated_gif('resources/level_sprites/explosion.gif')
+                    view.explosion.set_position(enemy.center_x, enemy.center_y)
+                    self.space.remove(enemy_shape, enemy_shape.body)
+                    enemy.was_hit = True
+
 
         def box_floor_collision_handler(arbiter: pm.Arbiter, space: pm.Space, data):
             """ Called for box/floor collision """
@@ -276,7 +283,7 @@ class GameView(arcade.View):
             box: Box = box_shape.data
             floor: Floor = floor_shape.data
             body: pm.Body = box.pymunk_shape.body
-            kinetic = body.kinetic_energy * body.velocity
+            # kinetic = body.kinetic_energy * body.velocity
             if box.pymunk_shape.body.kinetic_energy < 10.0:
                 return
             box.health -= floor.damage
@@ -318,13 +325,15 @@ class GameView(arcade.View):
                     initial_direct = (mouse_pos - our_pos)
                     # direct is normalized vector
                     direct, distance = initial_direct.normalized_and_length()
+                    if distance > MAX_ROPE_LENGTH:
+                        self.cur_capybara_shape.body.position = self.sling.sling_nest
                     # power is non-directed value of capybara's inertia
-                    power = self.player_moment * distance // 15000
-                    self.impulse = (-direct.x * power, -direct.y * power)
-                    print(self.impulse)
-                    self.in_drag = True
-                    self.sling.dragged = True
-                    self.cur_capybara_shape.body.position = x, y
+                    else:
+                        power = self.player_moment * distance // 15000
+                        self.impulse = (-direct.x * power, -direct.y * power)
+                        self.in_drag = True
+                        self.sling.dragged = True
+                        self.cur_capybara_shape.body.position = x, y
             else:
                 self.sling.cancel_drag()
                 self.right_place = False

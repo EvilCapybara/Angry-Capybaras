@@ -7,8 +7,6 @@ ENEMY_SCALING = 0.8
 def load_texture_pair(filename):
     return [arcade.load_texture(filename), arcade.load_texture(filename, flipped_horizontally=True)]
 
-def get_place_of_destruction(destroyed_sprite: arcade.Sprite):
-    return destroyed_sprite.position
 
 class Capybara(arcade.Sprite):
     def __init__(self, pymunk_shape):
@@ -19,7 +17,7 @@ class Capybara(arcade.Sprite):
         self.in_sling = False
         self.in_air = False
         self.health = 10
-        self.damage = 12
+        self.damage = 0
 
         main_path = 'resources/player_sprites/'
         self.player_normal_texture = arcade.load_texture(f'{main_path}christmas_capybara.png')
@@ -27,6 +25,7 @@ class Capybara(arcade.Sprite):
         self.texture = self.player_normal_texture
 
     def update_animation(self, delta_time: float = 1 / 60):
+        self.damage = 0.5 * self.pymunk_shape.body.kinetic_energy
         self.texture = self.player_normal_texture
         if self.health == 0:
             self.texture = self.player_dead_texture
@@ -38,7 +37,7 @@ class Enemy(arcade.Sprite):
                          center_y=pymunk_shape.body.position.y,
                          scale=ENEMY_SCALING)
         self.pymunk_shape = pymunk_shape
-        self.health = 12
+        self.health = 10000
         self.was_hit = False
 
         main_path = 'resources/enemy_sprites/'
@@ -78,7 +77,7 @@ class Box(arcade.Sprite):
         self.width = 70
         self.height = 70
         self.pymunk_shape = pymunk_shape
-        self.health = 50
+        self.health = 1000
 
         main_path = 'resources/level_sprites/'
         self.box_normal_texture = arcade.load_texture(f'{main_path}elementWood010.png')
