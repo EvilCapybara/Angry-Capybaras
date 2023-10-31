@@ -224,17 +224,18 @@ class GameView(arcade.View):
         box_image_size = texture.size
         box_size = (int(box_image_size[0] * TILE_SCALING), int(box_image_size[1] * TILE_SCALING))
         moment = pm.moment_for_box(mass=BOX_MASS, size=box_size)
-        for y in range(floor_level + box_size[1] // 2, floor_level + 200, box_size[1]):
-            body_box = pm.Body(mass=BOX_MASS, moment=moment)
-            body_box.position = SCREEN_WIDTH // 2, y
-            shape_box = pm.Poly.create_box(body=body_box, size=(70, 70))
-            shape_box.friction = BOX_FRICTION
-            shape_box.elasticity = 0.9
-            shape_box.collision_type = BOX_COLLISION_TYPE
-            self.space.add(body_box, shape_box)
-            box = Box(shape_box)
-            shape_box.data = box
-            self.scene.add_sprite('Box', box)
+        # for y in range(floor_level + box_size[1] // 2, floor_level + 200, box_size[1]):
+        body_box = pm.Body(mass=BOX_MASS, moment=moment)
+        # body_box.position = SCREEN_WIDTH // 2, y
+        body_box.position = SCREEN_WIDTH // 2, floor_level + box_size[1] // 2
+        shape_box = pm.Poly.create_box(body=body_box, size=(70, 70))
+        shape_box.friction = BOX_FRICTION
+        shape_box.elasticity = 0.9
+        shape_box.collision_type = BOX_COLLISION_TYPE
+        self.space.add(body_box, shape_box)
+        box = Box(shape_box)
+        shape_box.data = box
+        self.scene.add_sprite('Box', box)
 
         # Set up the enemy
         texture = arcade.load_texture("resources/enemy_sprites/pelican_sitting.png")
@@ -257,7 +258,14 @@ class GameView(arcade.View):
             player: Capybara = player_shape.data
             player.health = 0
             box: Box = box_shape.data
-            box.health -= player.damage
+            box.impact()
+            if not box.was_hit:
+                view: GameView = data["self"]
+                view.explosion = arcade.load_animated_gif('resources/level_sprites/explosion.gif')
+                view.explosion.set_position(box.center_x, box.center_y)
+                box.was_hit = True
+            elif box.full_destruction:
+                self.space.remove(box_shape, box_shape.body)
 
         def player_enemy_collision_handler(arbiter: pm.Arbiter, space: pm.Space, data):
             """ Called for player/enemy collision """
@@ -266,15 +274,12 @@ class GameView(arcade.View):
             player.health = 0
             enemy: Enemy = enemy_shape.data
             initial_enemy_health = enemy.health
-            enemy.health -= player.damage
-            # print(enemy.health)
-            if not enemy.was_hit:
-                if enemy.health < (0.3 * initial_enemy_health):
-                    view: GameView = data["self"]
-                    view.explosion = arcade.load_animated_gif('resources/level_sprites/explosion.gif')
-                    view.explosion.set_position(enemy.center_x, enemy.center_y)
-                    self.space.remove(enemy_shape, enemy_shape.body)
-                    enemy.was_hit = True
+            enemy.manage_damage_textures(initial_health=initial_enemy_health, damage=player.damage)
+            if enemy.full_destruction:
+                view: GameView = data["self"]
+                view.explosion = arcade.load_animated_gif('resources/level_sprites/explosion.gif')
+                view.explosion.set_position(enemy.center_x, enemy.center_y)
+                self.space.remove(enemy_shape, enemy_shape.body)
 
 
         def box_floor_collision_handler(arbiter: pm.Arbiter, space: pm.Space, data):
@@ -283,11 +288,10 @@ class GameView(arcade.View):
             box: Box = box_shape.data
             floor: Floor = floor_shape.data
             body: pm.Body = box.pymunk_shape.body
-            # kinetic = body.kinetic_energy * body.velocity
             if box.pymunk_shape.body.kinetic_energy < 10.0:
                 return
-            box.health -= floor.damage
-            # print(f'kinetic energy: {box.pymunk_shape.body.kinetic_energy}')
+            box.impact()
+            box.was_hit = True
 
 
         player_box_collision = self.space.add_collision_handler(PLAYER_COLLISION_TYPE, BOX_COLLISION_TYPE)
@@ -296,7 +300,7 @@ class GameView(arcade.View):
 
         player_enemy_collision = self.space.add_collision_handler(PLAYER_COLLISION_TYPE, ENEMY_COLLISION_TYPE)
         player_enemy_collision.post_solve = player_enemy_collision_handler
-        player_enemy_collision.data["self"] =  self
+        player_enemy_collision.data["self"] = self
 
         box_floor_collision = self.space.add_collision_handler(BOX_COLLISION_TYPE, FLOOR_COLLISION_TYPE)
         box_floor_collision.post_solve = box_floor_collision_handler
@@ -329,7 +333,7 @@ class GameView(arcade.View):
                         self.cur_capybara_shape.body.position = self.sling.sling_nest
                     # power is non-directed value of capybara's inertia
                     else:
-                        power = self.player_moment * distance // 15000
+                        power = self.player_moment * distance // 14000
                         self.impulse = (-direct.x * power, -direct.y * power)
                         self.in_drag = True
                         self.sling.dragged = True
@@ -401,6 +405,7 @@ class GameView(arcade.View):
         self.space.step(1 / 10)
 
         self.scene.update_animation(delta_time, ['Player', 'Enemy', 'Box', 'Sling'])
+
         if self.explosion is not None:
             self.explosion.update_animation(delta_time)
             if self.explosion.cur_frame_idx < self.explosion_last_frame:

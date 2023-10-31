@@ -8,6 +8,35 @@ def load_texture_pair(filename):
     return [arcade.load_texture(filename), arcade.load_texture(filename, flipped_horizontally=True)]
 
 
+class FragileObject(arcade.Sprite):
+    def __init__(self):
+        super().__init__()
+        self.type =
+        self.health = 10000
+        self.full_destruction = False
+
+    def do_damage(self, damage):
+        self.health -= damage
+        return self.health
+
+    def manage_damage_textures(self, initial_health, damage):
+        current_health = self.do_damage(damage=damage)
+        if current_health < (0.9 * initial_health):
+            self.break_object()
+            self.full_destruction = True
+
+            if current_health < (0.3 * initial_health):
+                self.break_object()
+                self.full_destruction = True
+            elif current_health < (0.6 * initial_health):
+                self.texture = self.box_big_damage_texture
+            elif current_health < (0.9 * initial_health):
+                self.texture = self.box_small_damage_texture
+
+    def break_object(self):
+        self.kill()
+
+
 class Capybara(arcade.Sprite):
     def __init__(self, pymunk_shape):
         super().__init__(center_x=pymunk_shape.body.position.x, center_y=pymunk_shape.body.position.y)
@@ -31,14 +60,13 @@ class Capybara(arcade.Sprite):
             self.texture = self.player_dead_texture
 
 
-class Enemy(arcade.Sprite):
+class Enemy(FragileObject):
     def __init__(self, pymunk_shape):
-        super().__init__(center_x=pymunk_shape.body.position.x,
-                         center_y=pymunk_shape.body.position.y,
-                         scale=ENEMY_SCALING)
+        super().__init__()
+        self.center_x = pymunk_shape.body.position.x
+        self.center_y = pymunk_shape.body.position.y
+        self.scale = ENEMY_SCALING
         self.pymunk_shape = pymunk_shape
-        self.health = 10000
-        self.was_hit = False
 
         main_path = 'resources/enemy_sprites/'
         self.enemy_normal_texture_pair = load_texture_pair(f'{main_path}pelican_sitting.png')
@@ -49,16 +77,13 @@ class Enemy(arcade.Sprite):
         self.should_update_walk = 0
 
     def update_animation(self, delta_time: float = 1 / 60):
-        if not self.was_hit:
-            if self.should_update_walk == 0:
-                self.cur_texture += 1
-                if self.cur_texture > 1:
-                    self.cur_texture = 0
-                self.texture = self.enemy_normal_texture_pair[self.cur_texture]
-                self.should_update_walk = 100
-            self.should_update_walk -= 1
-        else:
-            self.remove_from_sprite_lists()
+        if self.should_update_walk == 0:
+            self.cur_texture += 1
+            if self.cur_texture > 1:
+                self.cur_texture = 0
+            self.texture = self.enemy_normal_texture_pair[self.cur_texture]
+            self.should_update_walk = 100
+        self.should_update_walk -= 1
 
 
 
@@ -71,13 +96,14 @@ class Floor(arcade.Sprite):
         self.damage = 10
 
 
-class Box(arcade.Sprite):
+class Box(FragileObject):
     def __init__(self, pymunk_shape):
-        super().__init__(center_x=pymunk_shape.body.position.x, center_y=pymunk_shape.body.position.y)
+        super().__init__()
         self.width = 70
         self.height = 70
         self.pymunk_shape = pymunk_shape
-        self.health = 1000
+        center_x = pymunk_shape.body.position.x
+        center_y = pymunk_shape.body.position.y
 
         main_path = 'resources/level_sprites/'
         self.box_normal_texture = arcade.load_texture(f'{main_path}elementWood010.png')
@@ -85,13 +111,8 @@ class Box(arcade.Sprite):
         self.box_big_damage_texture = arcade.load_texture(f'{main_path}elementWood045.png')
         self.texture = self.box_normal_texture
 
-    def update_animation(self, delta_time: float = 1 / 60):
-        self.texture = self.box_normal_texture
-        if self.health < 50:
-            if self.health > 30:
-                self.texture = self.box_big_damage_texture
-            else:
-                self.texture = self.box_big_damage_texture
+    # def update_animation(self, delta_time: float = 1 / 60):
+    #     self.texture = self.box_normal_texture
 
 
 class Sling(arcade.Sprite):
