@@ -146,8 +146,8 @@ class GameView(arcade.View):
         self.game_over_sound = arcade.load_sound(':resources:sounds/lose5.wav')
         self.game_over_sound_player = None
         self.pelican_sound = arcade.load_sound('resources/sounds/pelican_sound.mp3')
-        self.explosion: arcade.AnimatedTimeBasedSprite|None = None
-        self.explosion_last_frame: int = 0
+        # self.explosion: arcade.AnimatedTimeBasedSprite | None = None
+        # self.explosion_last_frame: int = 0
 
 
         self.window.set_mouse_visible(True)
@@ -168,10 +168,10 @@ class GameView(arcade.View):
         self.scene = arcade.Scene()
         self.scene.add_sprite_list('Sling')
         self.scene.add_sprite_list_after('Player', 'Sling')
-        self.scene.add_sprite_list('Enemy', use_spatial_hash=True)
-        self.scene.add_sprite_list('Floor', use_spatial_hash=True)
-        self.scene.add_sprite_list('Box', use_spatial_hash=True)
-
+        self.scene.add_sprite_list('Enemy', use_spatial_hash=False)
+        self.scene.add_sprite_list('Floor', use_spatial_hash=False)
+        self.scene.add_sprite_list('Box', use_spatial_hash=False)
+        self.scene.add_sprite_list('Explosions', use_spatial_hash=False)
 
         # Set up the floor
         texture = arcade.load_texture("resources/physics_assets/PNG/Metal elements/elementMetal012.png")
@@ -220,7 +220,7 @@ class GameView(arcade.View):
         self.cur_player_sprite.in_sling = True
 
         # Set up the box constructions
-        texture = arcade.load_texture("resources/level_sprites/elementWood010.png")
+        texture = arcade.load_texture("resources/level_sprites/box/wood_idle.png")
         box_image_size = texture.size
         box_size = (int(box_image_size[0] * TILE_SCALING), int(box_image_size[1] * TILE_SCALING))
         moment = pm.moment_for_box(mass=BOX_MASS, size=box_size)
@@ -233,7 +233,7 @@ class GameView(arcade.View):
         shape_box.elasticity = 0.9
         shape_box.collision_type = BOX_COLLISION_TYPE
         self.space.add(body_box, shape_box)
-        box = Box(shape_box)
+        box = Box('wood', shape_box, self.scene.get_sprite_list('Explosions'))
         shape_box.data = box
         self.scene.add_sprite('Box', box)
 
@@ -248,7 +248,7 @@ class GameView(arcade.View):
         shape_enemy.elasticity = 0.4
         shape_enemy.collision_type = ENEMY_COLLISION_TYPE
         self.space.add(body_enemy, shape_enemy)
-        self.enemy = Enemy(shape_enemy)
+        self.enemy = Enemy(shape_enemy, self.scene.get_sprite_list('Explosions'))
         shape_enemy.data = self.enemy
         self.scene.add_sprite('Enemy', self.enemy)
 
@@ -258,13 +258,12 @@ class GameView(arcade.View):
             player: Capybara = player_shape.data
             player.health = 0
             box: Box = box_shape.data
-            box.impact()
-            if not box.was_hit:
-                view: GameView = data["self"]
-                view.explosion = arcade.load_animated_gif('resources/level_sprites/explosion.gif')
-                view.explosion.set_position(box.center_x, box.center_y)
-                box.was_hit = True
-            elif box.full_destruction:
+            initial_box_health = box.health
+            box.manage_damage_textures(initial_health=initial_box_health, damage=player.damage)
+            if box.full_destruction:
+                # view: GameView = data["self"]
+                # view.explosion = arcade.load_animated_gif('resources/level_sprites/explosion.gif')
+                # view.explosion.set_position(box.center_x, box.center_y)
                 self.space.remove(box_shape, box_shape.body)
 
         def player_enemy_collision_handler(arbiter: pm.Arbiter, space: pm.Space, data):
@@ -276,9 +275,9 @@ class GameView(arcade.View):
             initial_enemy_health = enemy.health
             enemy.manage_damage_textures(initial_health=initial_enemy_health, damage=player.damage)
             if enemy.full_destruction:
-                view: GameView = data["self"]
-                view.explosion = arcade.load_animated_gif('resources/level_sprites/explosion.gif')
-                view.explosion.set_position(enemy.center_x, enemy.center_y)
+                # view: GameView = data["self"]
+                # view.explosion = arcade.load_animated_gif('resources/level_sprites/explosion.gif')
+                # view.explosion.set_position(enemy.center_x, enemy.center_y)
                 self.space.remove(enemy_shape, enemy_shape.body)
 
 
@@ -290,8 +289,8 @@ class GameView(arcade.View):
             body: pm.Body = box.pymunk_shape.body
             if box.pymunk_shape.body.kinetic_energy < 10.0:
                 return
-            box.impact()
-            box.was_hit = True
+            # box.impact()
+            # box.was_hit = True
 
 
         player_box_collision = self.space.add_collision_handler(PLAYER_COLLISION_TYPE, BOX_COLLISION_TYPE)
@@ -406,18 +405,18 @@ class GameView(arcade.View):
 
         self.scene.update_animation(delta_time, ['Player', 'Enemy', 'Box', 'Sling'])
 
-        if self.explosion is not None:
-            self.explosion.update_animation(delta_time)
-            if self.explosion.cur_frame_idx < self.explosion_last_frame:
-                self.explosion = None
-            self.explosion_last_frame = self.explosion.cur_frame_idx if self.explosion else 0
+
+        # if self.explosion is not None:
+        #     self.explosion.update_animation(delta_time)
+        #     if self.explosion.cur_frame_idx < self.explosion_last_frame:
+        #         self.explosion = None
+        #     self.explosion_last_frame = self.explosion.cur_frame_idx if self.explosion else 0
 
         for player in self.scene['Player']:
             player: Capybara = player
             player.center_x = player.pymunk_shape.body.position.x
             player.center_y = player.pymunk_shape.body.position.y
             # self.cur_player_sprite.angle = math.degrees(self.cur_capybara_shape.body.angle)
-
 
         for box in self.scene['Box']:
             box: Box = box
@@ -447,8 +446,8 @@ class GameView(arcade.View):
 
         self.scene.draw()
         self.scene['Player'].draw()
-        if self.explosion is not None:
-            self.explosion.draw()
+        # if self.explosion is not None:
+        #     self.explosion.draw()
         self.rope_shape_list.draw()
 
         self.sling.draw_sling()
@@ -463,4 +462,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:
+        raise
