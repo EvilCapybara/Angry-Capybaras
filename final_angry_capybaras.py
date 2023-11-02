@@ -6,10 +6,10 @@ Angry Capybaras Game
 import arcade
 import pymunk as pm
 from pymunk.vec2d import Vec2d
+from pyglet.math import Vec2
 from arcade.pymunk_physics_engine import PymunkPhysicsEngine
 import math
 import os.path  # ???
-from typing import Optional
 
 import objects
 from objects import Capybara, Enemy, Floor, Box, Sling
@@ -121,26 +121,26 @@ class GameView(arcade.View):
         self.in_drag = False
         self.right_place = False
 
-        self.background: Optional[arcade.Texture] = None
+        self.background: arcade.Texture | None = None
 
-        self.scene: Optional[arcade.Scene] = None
-        self.rope_shape_list: Optional[arcade.ShapeElementList] = None
-        self.rope_shape: Optional[arcade.Shape] = None
+        self.scene: arcade.Scene | None = None
+        self.rope_shape_list: arcade.ShapeElementList | None = None
+        self.rope_shape: arcade.Shape | None = None
 
         # Track the current state of what key is pressed
-        self.left_pressed= False
+        self.left_pressed = False
         self.right_pressed = False
         self.up_pressed = False
         self.down_pressed = False
         self.jump_pressed = False
         self.player_was_launched = False
 
-        self.physics_engine: Optional[arcade.PymunkPhysicsEngine] = None
+        self.physics_engine: arcade.PymunkPhysicsEngine | None = None
         self.level = 0
         self.player_counter = 0
         self.score = None  # или 0 или вообще убрать, если в сетапе такое же значение (0)
         self.reset_score = True
-        self.camera: Optional[arcade.Camera] = None
+        self.camera: arcade.Camera | None = None
 
         self.jump_sound = arcade.load_sound(':resources:sounds/jump3.wav')
         self.game_over_sound = arcade.load_sound(':resources:sounds/lose5.wav')
@@ -148,7 +148,6 @@ class GameView(arcade.View):
         self.pelican_sound = arcade.load_sound('resources/sounds/pelican_sound.mp3')
         # self.explosion: arcade.AnimatedTimeBasedSprite | None = None
         # self.explosion_last_frame: int = 0
-
 
         self.window.set_mouse_visible(True)
 
@@ -161,7 +160,7 @@ class GameView(arcade.View):
         # Create the sprite lists
 
         self.background = arcade.load_texture('resources/backgrounds/winter_forest.png')
-        self.camera = arcade.Camera(self.window.width, self.window.height)
+        self.camera = arcade.Camera(viewport_width=self.window.width, viewport_height=self.window.height)
         self.score = 0
 
         self.rope_shape_list = arcade.ShapeElementList()
@@ -320,10 +319,10 @@ class GameView(arcade.View):
                 if self.cur_player_sprite.in_sling:
                     # print(f'Позиция спрайта {self.player_sprite.position}')
                     # print(f'Позиция шейпа {self.cur_capybara_shape.body.position}')
-                    mouse_pos = pm.Vec2d(x, y)
+                    mouse_pos = Vec2d(x, y)
                     # our_pos = pm.Vec2d(self.cur_capybara_shape.body.position.x,
                     #                    self.cur_capybara_shape.body.position.y)
-                    our_pos = pm.Vec2d(self.sling.sling_nest[0], self.sling.sling_nest[1])
+                    our_pos = Vec2d(self.sling.sling_nest[0], self.sling.sling_nest[1])
                     # initial direct is non-normalized vector
                     initial_direct = (mouse_pos - our_pos)
                     # direct is normalized vector
@@ -379,19 +378,18 @@ class GameView(arcade.View):
 
         return vector.__abs__(), angle
 
-
-
     def center_camera_to_player(self):
         screen_center_x = self.player_sprite.center_x - (self.camera.viewport_width / 2)
         screen_center_y = self.player_sprite.center_y - (self.camera.viewport_height / 2)
 
+        # Don't let camera travel past 0
         if screen_center_x < 0:
             screen_center_x = 0
         if screen_center_y < 0:
             screen_center_y = 0
-        player_centered = screen_center_x, screen_center_y
+        player_centered = Vec2(screen_center_x, screen_center_y)
 
-        self.camera.move_to(player_centered, 0.2)
+        self.camera.move_to(vector=player_centered, speed=0.2)
 
 
 
@@ -436,6 +434,7 @@ class GameView(arcade.View):
                     game_view = GameView()
                     self.window.show_view(game_view)
 
+        self.center_camera_to_player()
 
     def on_draw(self):
         """ Draw everything """
