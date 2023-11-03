@@ -84,10 +84,11 @@ class FragileObject(arcade.Sprite):
 
 
 class Capybara(arcade.Sprite):
-    def __init__(self, pymunk_shape: pm.Shape):
+    def __init__(self, level_number: int, pymunk_shape: pm.Shape):
         super().__init__(center_x=pymunk_shape.body.position.x, center_y=pymunk_shape.body.position.y)
         self.width = 95
         self.height = 80
+        self.level_number = level_number
         self.pymunk_shape = pymunk_shape
         self.in_sling = False
         self.in_air = False
@@ -95,8 +96,12 @@ class Capybara(arcade.Sprite):
         self.damage = 0
 
         main_path = 'resources/player_sprites/'
-        self.player_normal_texture = arcade.load_texture(f'{main_path}christmas_capybara.png')
-        self.player_dead_texture = arcade.load_texture(f'{main_path}christmas_capybara_isDead.png')
+        if self.level_number == 1:
+            self.player_normal_texture = arcade.load_texture(f'{main_path}christmas_capybara.png')
+            self.player_dead_texture = arcade.load_texture(f'{main_path}christmas_capybara_isDead.png')
+        elif self.level_number == 2:
+            self.player_normal_texture = arcade.load_texture(f'{main_path}easter_capybara')
+            self.player_dead_texture = arcade.load_texture(f'{main_path}easter_capybara_isDead.png')
         self.texture = self.player_normal_texture
 
     def update_animation(self, delta_time: float = 1 / 60):
