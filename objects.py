@@ -100,7 +100,7 @@ class Capybara(arcade.Sprite):
             self.player_normal_texture = arcade.load_texture(f'{main_path}christmas_capybara.png')
             self.player_dead_texture = arcade.load_texture(f'{main_path}christmas_capybara_isDead.png')
         elif self.level_number == 2:
-            self.player_normal_texture = arcade.load_texture(f'{main_path}easter_capybara')
+            self.player_normal_texture = arcade.load_texture(f'{main_path}easter_capybara.png')
             self.player_dead_texture = arcade.load_texture(f'{main_path}easter_capybara_isDead.png')
         self.texture = self.player_normal_texture
 
@@ -182,9 +182,19 @@ class Sling(arcade.Sprite):
         if self.dragged:
             self.texture = self.launch_texture
 
-    def draw_sling(self):
+    def draw_sling(self, launching_object):
         if self.dragged:
             point_list = ((self.center_x, self.center_y + 60),
-                          (self.x, self.y),
+                          (launching_object.body.position.x, launching_object.body.position.y),
                           (self.center_x + 40, self.center_y + 60))
             arcade.draw_line_strip(point_list, color=(70, 40, 25), line_width=4)
+
+
+class Trail(arcade.SpriteCircle):
+    def __init__(self, followed_sprite):
+        super().__init__(radius=5, color=arcade.csscolor.WHITE)
+        self.followed_sprite = followed_sprite
+
+    def update_animation(self, delta_time: float = 1 / 60):
+        self.center_x = self.followed_sprite.center_x
+        self.center_y = self.followed_sprite.center_y

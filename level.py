@@ -3,7 +3,9 @@ import math
 import pymunk as pm
 from pymunk.vec2d import Vec2d
 from pyglet.math import Vec2
-from objects import Capybara, Enemy, Floor, Box, Sling
+
+# from final_angry_capybaras import GameOver, YouWin
+from objects import Capybara, Enemy, Floor, Box, Sling, Trail
 
 PLAYER_COLLISION_TYPE = 1
 ENEMY_COLLISION_TYPE = 2
@@ -32,6 +34,8 @@ PLAYER_SPRITE_SIZE = int(PLAYER_IMAGE_SIZE * PLAYER_SCALING)
 
 SCREEN_WIDTH, SCREEN_HEIGHT = arcade.get_display_size()[0] - 66, arcade.get_display_size()[1] - 234
 SCREEN_TITLE = "Angry Capybaras"
+MAX_VIEWPORT_WIDTH = 1200
+MAX_VIEWPORT_HEIGHT = 675
 
 FLOOR_SCALING = 1.0
 
@@ -85,6 +89,7 @@ class GameView(arcade.View):
         self.scene: arcade.Scene | None = None
         self.rope_shape_list: arcade.ShapeElementList | None = None
         self.rope_shape: arcade.Shape | None = None
+        self.radius_exceeded = False
 
         # Track the current state of what key is pressed
         self.left_pressed = False
@@ -97,10 +102,12 @@ class GameView(arcade.View):
         self.physics_engine: arcade.PymunkPhysicsEngine | None = None
         self.level_number = 1
         self.player_counter = 0
+        self.enemy_counter = 0
         self.score = 0
         self.reset_score = True
         self.camera: arcade.Camera | None = None
         self.gui_camera: arcade.Camera | None = None
+        self.window.set_viewport(0, SCREEN_WIDTH, 0, SCREEN_HEIGHT)
 
         self.jump_sound = arcade.load_sound(':resources:sounds/jump3.wav')
         self.game_over_sound = arcade.load_sound(':resources:sounds/lose5.wav')
@@ -283,7 +290,7 @@ class GameView(arcade.View):
             if self.cur_capybara_shape.body not in self.space.bodies:
                 self.space.gravity = GRAVITY
                 self.space.add(self.cur_capybara_shape.body, self.cur_capybara_shape)
-            if self.cur_capybara_shape.point_query(p=(x, y)).distance < 0:
+            if self.cur_capybara_shape.point_query(p=(x, y)).distance < 0 or self.radius_exceeded:
                 self.right_place = True
                 self.sling.set_drag(x, y)
                 if self.cur_player_sprite.in_sling:
@@ -294,17 +301,15 @@ class GameView(arcade.View):
                     #                    self.cur_capybara_shape.body.position.y)
                     our_pos = Vec2d(self.sling.sling_nest[0], self.sling.sling_nest[1])
                     # initial direct is non-normalized vector
-                    initial_direct = (mouse_pos - our_pos)
+                    self.initial_direct = (mouse_pos - our_pos)
                     # direct is normalized vector
-                    direct, distance = initial_direct.normalized_and_length()
-                    if distance > MAX_ROPE_LENGTH:
-                        self.cur_capybara_shape.body.position = self.sling.sling_nest
-                    # power is non-directed value of capybara's inertia
-                    else:
-                        power = self.player_moment * distance // 14000
-                        self.impulse = (-direct.x * power, -direct.y * power)
-                        self.in_drag = True
-                        self.sling.dragged = True
+                    direct, self.distance = self.initial_direct.normalized_and_length()
+                    power = self.player_moment * self.distance // 14000
+                    self.impulse = (-direct.x * power, -direct.y * power)
+                    self.in_drag = True
+                    self.sling.dragged = True
+                    self.radius_exceeded = self.checking_radius(x, y)
+                    if not self.radius_exceeded:
                         self.cur_capybara_shape.body.position = x, y
             else:
                 self.sling.cancel_drag()
@@ -329,16 +334,28 @@ class GameView(arcade.View):
 
     def on_mouse_press(self, x: int, y: int, button: int, modifiers: int):
         if button == arcade.MOUSE_BUTTON_RIGHT:
-            game_view = GameView()
-            self.window.show_view(game_view)
+            level = Level(1)
+            self.window.show_view(level)
         if button == arcade.MOUSE_BUTTON_MIDDLE:
             print(x, y)
 
-    def endpoints_to_vector(self, sling_x: int, sling_y: int, x_mouse: int, y_mouse: int) -> Vec2d:
-        a = sling_x - x_mouse
-        b = sling_y - y_mouse
+    def on_mouse_scroll(self, x: int, y: int, scroll_x: int, scroll_y: int):
+        if scroll_y < 0:  # колесико вниз
+            self.zoom_in()  # отдаляется
+        elif scroll_y > 0:  # колесико наверх
+            self.zoom_out()  # приближается
 
-        return Vec2d(a, b)
+    def zoom_in(self):
+        left, right, bottom, top = self.window.get_viewport()
+        if right > arcade.get_display_size()[0] and top > arcade.get_display_size()[1]:
+            self.window.set_viewport(left * 0.9, right * 0.9, bottom * 0.9, top * 0.9)
+
+    def zoom_out(self):
+        left, right, bottom, top = self.window.get_viewport()
+        self.window.set_viewport(left * 1.1, right * 1.1, bottom * 1.1, top * 1.1)
+
+    def checking_radius(self, x, y):
+        return True if self.distance > MAX_ROPE_LENGTH else False
 
     def calculating_impulse(self, vector: Vec2d) -> tuple[float, float]:
         if vector[0] == 0:
@@ -353,9 +370,9 @@ class GameView(arcade.View):
         screen_center_y = self.player_sprite.center_y - (self.camera.viewport_height / 2)
 
         # Don't let camera travel past 0
-        if screen_center_x < 0:
+        if screen_center_x < 0 or screen_center_x > SCREEN_WIDTH * 0.25:
             screen_center_x = 0
-        if screen_center_y < 0:
+        if screen_center_y < 0 or screen_center_y > SCREEN_HEIGHT:
             screen_center_y = 0
         player_centered = Vec2(screen_center_x, screen_center_y)
 
@@ -369,6 +386,11 @@ class GameView(arcade.View):
 
         self.space.step(1 / 10)
 
+        if self.cur_player_sprite.in_air:
+            self.trail = Trail(followed_sprite=self.cur_player_sprite)
+            self.scene.add_sprite('Trail', self.trail)
+            self.trail.update_animation(delta_time)
+
         self.scene.update_animation(delta_time, ['Player', 'Enemy', 'Box', 'Sling'])
 
         # if self.explosion is not None:
@@ -376,6 +398,10 @@ class GameView(arcade.View):
         #     if self.explosion.cur_frame_idx < self.explosion_last_frame:
         #         self.explosion = None
         #     self.explosion_last_frame = self.explosion.cur_frame_idx if self.explosion else 0
+
+        if self.sling.dragged:
+            if self.radius_exceeded:
+                self.cur_capybara_shape.body.position = self.sling.sling_nest + self.initial_direct.normalized() * MAX_ROPE_LENGTH
 
         for player in self.scene['Player']:
             player: Capybara = player
@@ -393,29 +419,41 @@ class GameView(arcade.View):
             threshold_velocity = 1.0
             if self.cur_capybara_shape.body.velocity.get_length_sqrd() < threshold_velocity:
                 if self.player_counter < self.player_number:
-                    self.cur_capybara_shape = self.player_dictionary[self.player_number - self.player_counter]
-                    self.cur_capybara_shape.body.position = self.sling.sling_nest
-                    self.cur_player_sprite: Capybara = self.cur_capybara_shape.data
-                    self.cur_player_sprite.in_sling = True
+                    if self.enemy_counter < self.enemy_number:
+                        self.cur_capybara_shape = self.player_dictionary[self.player_number - self.player_counter]
+                        self.cur_capybara_shape.body.position = self.sling.sling_nest
+                        self.cur_player_sprite: Capybara = self.cur_capybara_shape.data
+                        self.cur_player_sprite.in_sling = True
+                    else:
+                        import final_angry_capybaras
+                        game_view = final_angry_capybaras.YouWin(won_level=self.level_number)
+                        self.window.show_view(game_view)
                 else:
-                    game_view = GameView()
-                    self.window.show_view(game_view)
+                    if self.enemy_counter == self.enemy_number:
+                        game_view = Level(level_number=2)
+                        self.window.show_view(game_view)
+                    else:
+                        import final_angry_capybaras
+                        game_view = final_angry_capybaras.GameOver(failed_level=self.level_number)
+                        self.window.show_view(game_view)
 
-        self.center_camera_to_player()
+        # self.center_camera_to_player()
 
     def on_draw(self):
         """ Draw everything """
         self.clear()
 
-        self.camera.use()
-        arcade.draw_lrwh_rectangle_textured(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, self.background)
+        if self.camera:
+            self.camera.use()
+        current_x0, current_width, current_y0, current_height = self.window.get_viewport()
+        arcade.draw_lrwh_rectangle_textured(current_x0, current_y0, current_width, current_height, self.background)
         self.scene.draw()
         self.scene['Player'].draw()
         # if self.explosion is not None:
         #     self.explosion.draw()
-        self.rope_shape_list.draw()
+            # self.rope_shape_list.draw()
 
-        self.sling.draw_sling()
+        self.sling.draw_sling(self.cur_capybara_shape)
 
         self.gui_camera.use()
         score_text = f"Score: {self.score}"
@@ -435,7 +473,7 @@ class Level(GameView):
     def setup(self):
 
         self.background_music = arcade.Sound('resources/music_and_sounds/main_theme_kakibara.mp3')
-        self.music_player = self.background_music.play(loop=True)
+        # self.music_player = self.background_music.play(loop=True)
 
         self.camera = arcade.Camera(viewport_width=self.window.width, viewport_height=self.window.height)
         self.gui_camera = arcade.Camera(viewport_width=self.window.width, viewport_height=self.window.height)
@@ -449,9 +487,11 @@ class Level(GameView):
         self.scene.add_sprite_list('Floor', use_spatial_hash=False)
         self.scene.add_sprite_list('Box', use_spatial_hash=False)
         self.scene.add_sprite_list('Explosions', use_spatial_hash=False)
+        self.scene.add_sprite_list('Trail')
 
         if self.level_number == 1:
             self.background = arcade.load_texture('resources/backgrounds/winter_forest.png')
+            self.player_texture = arcade.load_texture('resources/player_sprites/christmas_capybara.png')
             self.one_star = 5000
             self.two_star = 8000
             self.three_star = 13000
@@ -461,13 +501,13 @@ class Level(GameView):
 
         elif self.level_number == 2:
             self.background = arcade.load_texture('resources/backgrounds/easter_field.png')
+            self.player_texture = arcade.load_texture('resources/player_sprites/easter_capybara.png')
             self.one_star = 5000
             self.two_star = 6000
             self.three_star = 8000
             self.player_number = 2
             self.enemy_number = 1
             self.box_number = 3
-
 
         # Set up the floor
         texture = arcade.load_texture("resources/physics_assets/PNG/Metal elements/elementMetal012.png")
@@ -493,13 +533,12 @@ class Level(GameView):
         self.scene.add_sprite('Sling', self.sling)
 
         # Set up the player
-        texture = arcade.load_texture('resources/player_sprites/christmas_capybara.png')
-        player_image_size = texture.size
+        player_image_size = self.player_texture.size
         self.player_moment = pm.moment_for_box(mass=PLAYER_MASS, size=player_image_size)
         self.player_dictionary = dict()
         for i in range(1, self.player_number + 1):
             self.body = pm.Body(mass=PLAYER_MASS, moment=self.player_moment)
-            self.body.position = 70 * i + texture.width // 2, floor_level + texture.height // 2
+            self.body.position = 70 * i + texture.width // 2, floor_level + self.player_texture.height // 2
             self.shape = pm.Poly.create_box(body=self.body, size=player_image_size)
             self.shape.friction = PLAYER_FRICTION
             self.shape.elasticity = PLAYER_ELASTICITY
@@ -576,6 +615,7 @@ class Level(GameView):
                 # view.explosion = arcade.load_animated_gif('resources/level_sprites/explosion.gif')
                 # view.explosion.set_position(enemy.center_x, enemy.center_y)
                 self.space.remove(enemy_shape, enemy_shape.body)
+                self.enemy_counter += 1
                 self.score += 5000
 
         def box_floor_collision_handler(arbiter: pm.Arbiter, space: pm.Space, data):

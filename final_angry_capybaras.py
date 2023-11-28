@@ -21,6 +21,8 @@ PLAYER_SPRITE_SIZE = int(PLAYER_IMAGE_SIZE * PLAYER_SCALING)
 # SCREEN_HEIGHT = SPRITE_SIZE * 10
 
 SCREEN_WIDTH, SCREEN_HEIGHT = arcade.get_display_size()[0] - 66, arcade.get_display_size()[1] - 234
+# print(arcade.get_display_size())
+# print(SCREEN_WIDTH, SCREEN_HEIGHT)
 SCREEN_TITLE = "Angry Capybaras"
 
 ENEMY_SCALING = 0.7
@@ -72,7 +74,7 @@ class MainMenu(arcade.View):
         os.chdir(file_path)
 
         self.background_music = arcade.Sound('resources/music_and_sounds/main_theme_intro.mp3')
-        self.music_player = self.background_music.play(loop=True)
+        # self.music_player = self.background_music.play(loop=True)
 
         self.menu_background = arcade.load_texture('resources/backgrounds/capybara_with_knife_background.png')
 
@@ -111,16 +113,105 @@ class MainMenu(arcade.View):
 
     def on_mouse_press(self, x, y, button, modifiers):
         """Use a mouse press to advance to the 'game' view."""
-        if button == arcade.MOUSE_BUTTON_MIDDLE:
+        if button == arcade.MOUSE_BUTTON_LEFT:
             # game_view = GameView()
             # self.window.show_view(game_view)
-            self.background_music.stop(self.music_player)
+            # self.background_music.stop(self.music_player)
             game_view = Level(level_number=1)
             self.window.show_view(game_view)
 
 
 # class GameView(arcade.View):
 #     """ Main Window """
+
+class YouWin(arcade.View):
+    """Class to manage the win view"""
+    def __init__(self, won_level):
+        super().__init__()
+        self.won_level = won_level
+        self.you_win_background = arcade.load_texture('resources/backgrounds/kissing_capybara_background.png')
+
+    def on_draw(self):
+        """Draw the game overview"""
+        self.clear()
+        arcade.draw_lrwh_rectangle_textured(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, self.you_win_background)
+        arcade.draw_text(
+            'Вы выиграли!',
+            SCREEN_WIDTH / 2,
+            SCREEN_HEIGHT / 2 + 300,
+            arcade.color.BLACK,
+            font_size=30,
+            anchor_x="center"
+        )
+
+        arcade.draw_text(
+            'Капибобры показали свою ярость!',
+            SCREEN_WIDTH / 2,
+            SCREEN_HEIGHT / 2 + 200,
+            arcade.color.BLACK,
+            font_size=30,
+            anchor_x="center"
+        )
+
+        arcade.draw_text(
+            'кликни, если хочешь побить рекорд',
+            SCREEN_WIDTH / 2,
+            SCREEN_HEIGHT / 2 - 230,
+            arcade.color.BLACK,
+            font_size=15,
+            anchor_x="center"
+        )
+
+    def on_mouse_press(self, x, y, button, modifiers):
+        """Use a mouse press to advance to the 'game' view."""
+        if button == arcade.MOUSE_BUTTON_LEFT:
+            game_view = Level(level_number=self.won_level + 1)
+            self.window.show_view(game_view)
+
+
+class GameOver(arcade.View):
+    """Class to manage the gameover view"""
+    def __init__(self, failed_level):
+        super().__init__()
+        self.failed_level = failed_level
+        self.game_over_background = arcade.load_texture('resources/backgrounds/dead_capybara_background.png')
+
+    def on_draw(self):
+        """Draw the game overview"""
+        self.clear()
+        arcade.draw_lrwh_rectangle_textured(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, self.game_over_background)
+        arcade.draw_text(
+            'Вы проиграли!',
+            SCREEN_WIDTH / 2,
+            SCREEN_HEIGHT / 2 + 100,
+            arcade.color.BLACK,
+            font_size=30,
+            anchor_x="center"
+        )
+
+        arcade.draw_text(
+            'Пеликан заклевал капибару....',
+            SCREEN_WIDTH / 2,
+            SCREEN_HEIGHT / 2,
+            arcade.color.BLACK,
+            font_size=30,
+            anchor_x="center"
+        )
+
+        arcade.draw_text(
+            'кликни, чтобы попробовать снова',
+            SCREEN_WIDTH / 2,
+            SCREEN_HEIGHT / 2 - 270,
+            arcade.color.BLACK,
+            font_size=15,
+            anchor_x="center"
+        )
+
+    def on_mouse_press(self, x, y, button, modifiers):
+        """Use a mouse press to advance to the 'game' view."""
+        if button == arcade.MOUSE_BUTTON_LEFT:
+            game_view = Level(level_number=self.failed_level)
+            self.window.show_view(game_view)
 
 
 def main():
