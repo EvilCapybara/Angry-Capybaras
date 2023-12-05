@@ -1,9 +1,11 @@
 import arcade
+from arcade import gui
 import math
 import pymunk as pm
 from pymunk.vec2d import Vec2d
 from pyglet.math import Vec2
 
+import gui_objects
 # from final_angry_capybaras import GameOver, YouWin
 from objects import Capybara, Enemy, Floor, Box, Sling, Trail
 
@@ -79,6 +81,7 @@ class GameView(arcade.View):
         self.cur_capybara_shape = None
 
         self.background: arcade.Texture | None = None
+        self.cursor_sprite = None
         self.one_star: int = 0
         self.two_star: int = 0
         self.three_star: int = 0
@@ -118,175 +121,14 @@ class GameView(arcade.View):
         # self.explosion_last_frame: int = 0
         self.background_music: arcade.Sound | None = None
 
-        self.window.set_mouse_visible(True)
+        self.window.set_mouse_visible(False)
 
         self.space = pm.Space()
         self.space.gravity = GRAVITY
-        # self.force = (0, 0)
-
-    def setup(self):
-        """ Set up everything """
-
-        # self.cur_level = Level(level_number=1)
-
-        # Create the sprite lists
-
-        # self.background = arcade.load_texture('resources/backgrounds/winter_forest.png')
-        # self.camera = arcade.Camera(viewport_width=self.window.width, viewport_height=self.window.height)
-        # self.gui_camera = arcade.Camera(viewport_width=self.window.width, viewport_height=self.window.height)
-        # self.score = 0
-        # self.one_star = 5000
-        # self.two_star = 8000
-        # self.three_star = 13000
-
-        # self.rope_shape_list = arcade.ShapeElementList()
-        # self.scene = arcade.Scene()
-        # self.scene.add_sprite_list('Sling')
-        # self.scene.add_sprite_list_after('Player', 'Sling')
-        # self.scene.add_sprite_list('Enemy', use_spatial_hash=False)
-        # self.scene.add_sprite_list('Floor', use_spatial_hash=False)
-        # self.scene.add_sprite_list('Box', use_spatial_hash=False)
-        # self.scene.add_sprite_list('Explosions', use_spatial_hash=False)
-
-        # Set up the floor
-        # texture = arcade.load_texture("resources/physics_assets/PNG/Metal elements/elementMetal012.png")
-        # floor_image_size = texture.size
-        # floor_level = floor_image_size[1]
-        # for x in range(0, SCREEN_WIDTH + 1, floor_image_size[0]):
-        #     body_floor = pm.Body(body_type=pm.Body.STATIC)
-        #     body_floor.position = x, floor_image_size[1] // 2
-        #     shape_floor = pm.Poly.create_box(body=body_floor, size=(140, 70))
-        #     shape_floor.friction = WALL_FRICTION
-        #     shape_floor.collision_type = FLOOR_COLLISION_TYPE
-        #     self.space.add(body_floor, shape_floor)
-        #     floor = Floor("resources/physics_assets/PNG/Metal elements/elementMetal012.png", shape_floor)
-        #     shape_floor.data = floor
-        #     self.scene.add_sprite('Floor', floor)
-        #
-        # # Set up the sling
-        # texture = arcade.load_texture("resources/level_sprites/sling_idle.png")
-        # center_x = SCREEN_WIDTH // 8
-        # center_y = floor_level + texture.height // 2
-        # sling_x, sling_y = int(center_x), int(center_y)
-        # self.sling = Sling(center_x=sling_x, center_y=sling_y)
-        # self.scene.add_sprite('Sling', self.sling)
-        #
-        # # Set up the player
-        # texture = arcade.load_texture('resources/player_sprites/christmas_capybara.png')
-        # player_image_size = texture.size
-        # self.player_moment = pm.moment_for_box(mass=PLAYER_MASS, size=player_image_size)
-        # self.player_dictionary = dict()
-        # for i in range(1, self.player_number + 1):
-        #     self.body = pm.Body(mass=PLAYER_MASS, moment=self.player_moment)
-        #     self.body.position = 70 * i + texture.width // 2, floor_level + texture.height // 2
-        #     self.shape = pm.Poly.create_box(body=self.body, size=player_image_size)
-        #     self.shape.friction = PLAYER_FRICTION
-        #     self.shape.elasticity = PLAYER_ELASTICITY
-        #     self.shape.collision_type = PLAYER_COLLISION_TYPE
-        #     self.player_sprite = Capybara(self.shape)
-        #     self.player_dictionary[i] = self.shape
-        #     # self.player_sprite.in_sling = False
-        #     self.shape.data = self.player_sprite
-        #     self.scene.add_sprite('Player', self.player_sprite)
-        #
-        # self.cur_capybara_shape = self.player_dictionary[self.player_number]
-        # self.cur_capybara_shape.body.position = self.sling.sling_nest
-        # self.cur_player_sprite: Capybara = self.cur_capybara_shape.data
-        # self.cur_player_sprite.in_sling = True
-        #
-        # # Set up the box constructions
-        # texture = arcade.load_texture("resources/level_sprites/box/wood_idle.png")
-        # box_image_size = texture.size
-        # box_size = (int(box_image_size[0] * TILE_SCALING), int(box_image_size[1] * TILE_SCALING))
-        # moment = pm.moment_for_box(mass=BOX_MASS, size=box_size)
-        # # for y in range(floor_level + box_size[1] // 2, floor_level + 200, box_size[1]):
-        # body_box = pm.Body(mass=BOX_MASS, moment=moment)
-        # # body_box.position = SCREEN_WIDTH // 2, y
-        # body_box.position = SCREEN_WIDTH // 2, floor_level + box_size[1] // 2
-        # shape_box = pm.Poly.create_box(body=body_box, size=(70, 70))
-        # shape_box.friction = BOX_FRICTION
-        # shape_box.elasticity = 0.9
-        # shape_box.collision_type = BOX_COLLISION_TYPE
-        # self.space.add(body_box, shape_box)
-        # box = Box('wood', shape_box, self.scene.get_sprite_list('Explosions'))
-        # shape_box.data = box
-        # self.scene.add_sprite('Box', box)
-        #
-        # # Set up the enemy
-        # texture = arcade.load_texture("resources/enemy_sprites/pelican_sitting.png")
-        # enemy_size = (int(texture.size[0] * ENEMY_SCALING), int(texture.size[1] * ENEMY_SCALING))
-        # moment = pm.moment_for_box(mass=ENEMY_MASS, size=enemy_size)
-        # body_enemy = pm.Body(mass=ENEMY_MASS, moment=moment)
-        # body_enemy.position = SCREEN_WIDTH // 4 + 150, floor_level + enemy_size[1] // 2
-        # shape_enemy = pm.Poly.create_box(body=body_enemy, size=enemy_size)
-        # shape_enemy.friction = ENEMY_FRICTION
-        # shape_enemy.elasticity = 0.4
-        # shape_enemy.collision_type = ENEMY_COLLISION_TYPE
-        # self.space.add(body_enemy, shape_enemy)
-        # self.enemy = Enemy(shape_enemy, self.scene.get_sprite_list('Explosions'))
-        # shape_enemy.data = self.enemy
-        # self.scene.add_sprite('Enemy', self.enemy)
-        #
-        # def player_box_collision_handler(arbiter: pm.Arbiter, space: pm.Space, data):
-        #     """ Called for player/box collision """
-        #     player_shape, box_shape = arbiter.shapes
-        #     player: Capybara = player_shape.data
-        #     player.health = 0
-        #     box: Box = box_shape.data
-        #     initial_box_health = box.health
-        #     box.manage_damage_textures(initial_health=initial_box_health, damage=player.damage)
-        #     if box.full_destruction:
-        #         # view: GameView = data["self"]
-        #         # view.explosion = arcade.load_animated_gif('resources/level_sprites/explosion.gif')
-        #         # view.explosion.set_position(box.center_x, box.center_y)
-        #         self.space.remove(box_shape, box_shape.body)
-        #         self.score += 3000
-        #
-        # def player_enemy_collision_handler(arbiter: pm.Arbiter, space: pm.Space, data):
-        #     """ Called for player/enemy collision """
-        #     player_shape, enemy_shape = arbiter.shapes
-        #     player: Capybara = player_shape.data
-        #     player.health = 0
-        #     enemy: Enemy = enemy_shape.data
-        #     initial_enemy_health = enemy.health
-        #     enemy.manage_damage_textures(initial_health=initial_enemy_health, damage=player.damage)
-        #     if enemy.full_destruction:
-        #         # view: GameView = data["self"]
-        #         # view.explosion = arcade.load_animated_gif('resources/level_sprites/explosion.gif')
-        #         # view.explosion.set_position(enemy.center_x, enemy.center_y)
-        #         self.space.remove(enemy_shape, enemy_shape.body)
-        #         self.score += 5000
-        #
-        #
-        # def box_floor_collision_handler(arbiter: pm.Arbiter, space: pm.Space, data):
-        #     """ Called for box/floor collision """
-        #     box_shape, floor_shape = arbiter.shapes
-        #     box: Box = box_shape.data
-        #     floor: Floor = floor_shape.data
-        #     body: pm.Body = box.pymunk_shape.body
-        #     if box.pymunk_shape.body.kinetic_energy < 10.0:
-        #         return
-        #     # box.impact()
-        #     # box.was_hit = True
-        #
-        #
-        # player_box_collision = self.space.add_collision_handler(PLAYER_COLLISION_TYPE, BOX_COLLISION_TYPE)
-        # player_box_collision.post_solve = player_box_collision_handler
-        # player_box_collision.data["self"] = self
-        #
-        # player_enemy_collision = self.space.add_collision_handler(PLAYER_COLLISION_TYPE, ENEMY_COLLISION_TYPE)
-        # player_enemy_collision.post_solve = player_enemy_collision_handler
-        # player_enemy_collision.data["self"] = self
-        #
-        # box_floor_collision = self.space.add_collision_handler(BOX_COLLISION_TYPE, FLOOR_COLLISION_TYPE)
-        # box_floor_collision.post_solve = box_floor_collision_handler
-        # box_floor_collision.data["self"] = self
-
-    # def on_show_view(self):
-    #     self.setup()
 
     def on_mouse_drag(self, x: int, y: int, dx, dy, buttons: int, modifiers: int):
         if buttons == arcade.MOUSE_BUTTON_LEFT:
+            self.cursor_sprite.center_x, self.cursor_sprite.center_y = x, y
             if self.cur_capybara_shape.body not in self.space.bodies:
                 self.space.gravity = GRAVITY
                 self.space.add(self.cur_capybara_shape.body, self.cur_capybara_shape)
@@ -354,6 +196,9 @@ class GameView(arcade.View):
         left, right, bottom, top = self.window.get_viewport()
         self.window.set_viewport(left * 1.1, right * 1.1, bottom * 1.1, top * 1.1)
 
+    def on_mouse_motion(self, x: int, y: int, dx: int, dy: int):
+        self.cursor_sprite.center_x, self.cursor_sprite.center_y = x, y
+
     def checking_radius(self, x, y):
         return True if self.distance > MAX_ROPE_LENGTH else False
 
@@ -391,7 +236,7 @@ class GameView(arcade.View):
             self.scene.add_sprite('Trail', self.trail)
             self.trail.update_animation(delta_time)
 
-        self.scene.update_animation(delta_time, ['Player', 'Enemy', 'Box', 'Sling'])
+        self.scene.update_animation(delta_time, ['Player', 'Enemy', 'Box', 'Sling', 'GUI'])
 
         # if self.explosion is not None:
         #     self.explosion.update_animation(delta_time)
@@ -448,7 +293,7 @@ class GameView(arcade.View):
         current_x0, current_width, current_y0, current_height = self.window.get_viewport()
         arcade.draw_lrwh_rectangle_textured(current_x0, current_y0, current_width, current_height, self.background)
         self.scene.draw()
-        self.scene['Player'].draw()
+        # self.scene['Player'].draw()
         # if self.explosion is not None:
         #     self.explosion.draw()
             # self.rope_shape_list.draw()
@@ -475,6 +320,7 @@ class Level(GameView):
         self.background_music = arcade.Sound('resources/music_and_sounds/main_theme_kakibara.mp3')
         # self.music_player = self.background_music.play(loop=True)
 
+
         self.camera = arcade.Camera(viewport_width=self.window.width, viewport_height=self.window.height)
         self.gui_camera = arcade.Camera(viewport_width=self.window.width, viewport_height=self.window.height)
         self.score = 0
@@ -482,12 +328,13 @@ class Level(GameView):
         self.rope_shape_list = arcade.ShapeElementList()
         self.scene = arcade.Scene()
         self.scene.add_sprite_list('Sling')
-        self.scene.add_sprite_list_after('Player', 'Sling')
+        self.scene.add_sprite_list('Player')
         self.scene.add_sprite_list('Enemy', use_spatial_hash=False)
         self.scene.add_sprite_list('Floor', use_spatial_hash=False)
         self.scene.add_sprite_list('Box', use_spatial_hash=False)
         self.scene.add_sprite_list('Explosions', use_spatial_hash=False)
         self.scene.add_sprite_list('Trail')
+        self.scene.add_sprite_list('GUI')
 
         if self.level_number == 1:
             self.background = arcade.load_texture('resources/backgrounds/winter_forest.png')
@@ -508,6 +355,12 @@ class Level(GameView):
             self.player_number = 2
             self.enemy_number = 1
             self.box_number = 3
+
+        # Set up the GUI elements
+        cursor_image = arcade.load_texture('resources/gui_elements/cursor_paw.png')
+        self.cursor_sprite = arcade.Sprite(scale=0.07, texture=cursor_image)
+        self.scene.add_sprite('GUI', self.cursor_sprite)
+
 
         # Set up the floor
         texture = arcade.load_texture("resources/physics_assets/PNG/Metal elements/elementMetal012.png")

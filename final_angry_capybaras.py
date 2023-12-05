@@ -4,12 +4,14 @@ Angry Capybaras Game
 
 
 import arcade
+from arcade import gui
 import pymunk as pm
 from pymunk.vec2d import Vec2d
 from pyglet.math import Vec2
 import math
 import os.path
 
+import gui_objects
 from objects import Capybara, Enemy, Floor, Box, Sling
 from level import Level
 
@@ -77,6 +79,21 @@ class MainMenu(arcade.View):
         # self.music_player = self.background_music.play(loop=True)
 
         self.menu_background = arcade.load_texture('resources/backgrounds/capybara_with_knife_background.png')
+        self.manager = gui.UIManager()
+        self.manager.enable()
+
+        # Create the buttons
+        start_button = arcade.gui.UIFlatButton(text="Start Game", width=200)
+        settings_button = arcade.gui.UIFlatButton(text="Settings", width=200)
+        quit_button = gui_objects.QuitButton(text="Quit", width=200)
+
+        self.v_box = arcade.gui.UIBoxLayout(x=SCREEN_WIDTH // 2,
+                                            y=SCREEN_HEIGHT // 2,
+                                            children=(start_button, settings_button, quit_button),
+                                            space_between=20)
+
+        self.manager.add(self.v_box)
+
 
     def on_draw(self):
         """Draw the menu"""
@@ -110,6 +127,8 @@ class MainMenu(arcade.View):
             font_size=15,
             anchor_x="center"
         )
+
+        self.manager.draw()
 
     def on_mouse_press(self, x, y, button, modifiers):
         """Use a mouse press to advance to the 'game' view."""
