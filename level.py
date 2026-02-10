@@ -5,7 +5,7 @@ import pymunk as pm
 from pymunk.vec2d import Vec2d
 from pyglet.math import Vec2
 
-import gui_objects
+import settings
 # from final_angry_capybaras import GameOver, YouWin
 from objects import Capybara, Enemy, Floor, Box, Sling, Trail
 
@@ -270,7 +270,7 @@ class GameView(arcade.View):
                         self.cur_player_sprite: Capybara = self.cur_capybara_shape.data
                         self.cur_player_sprite.in_sling = True
                     else:
-                        import final_angry_capybaras
+                        import main
                         game_view = final_angry_capybaras.YouWin(won_level=self.level_number)
                         self.window.show_view(game_view)
                 else:
@@ -278,11 +278,16 @@ class GameView(arcade.View):
                         game_view = Level(level_number=2)
                         self.window.show_view(game_view)
                     else:
-                        import final_angry_capybaras
+                        import main
                         game_view = final_angry_capybaras.GameOver(failed_level=self.level_number)
                         self.window.show_view(game_view)
 
         # self.center_camera_to_player()
+
+    def on_show_view(self):
+        # if not settings.Settings().background_exists:
+        #     arcade.set_background_color(arcade.color.BUBBLES)
+        arcade.set_background_color(arcade.color.YELLOW_ROSE)
 
     def on_draw(self):
         """ Draw everything """
@@ -291,7 +296,7 @@ class GameView(arcade.View):
         if self.camera:
             self.camera.use()
         current_x0, current_width, current_y0, current_height = self.window.get_viewport()
-        arcade.draw_lrwh_rectangle_textured(current_x0, current_y0, current_width, current_height, self.background)
+        # arcade.draw_lrwh_rectangle_textured(current_x0, current_y0, current_width, current_height, self.background)
         self.scene.draw()
         # self.scene['Player'].draw()
         # if self.explosion is not None:
@@ -308,6 +313,11 @@ class GameView(arcade.View):
                                   color=arcade.csscolor.BLACK,
                                   font_size=30, font_name='christmas hugs', bold=True, anchor_x='right')
         text_object.draw()
+
+    # def on_show(self):
+    #     if not settings.Settings().background_exists:
+    #         self.clear()
+    #         arcade.set_background_color(arcade.color.BUBBLES)
 
 
 class Level(GameView):
@@ -337,7 +347,11 @@ class Level(GameView):
         self.scene.add_sprite_list('GUI')
 
         if self.level_number == 1:
-            self.background = arcade.load_texture('resources/backgrounds/winter_forest.png')
+            if settings.Settings().background_exists:
+                self.background = arcade.load_texture('resources/backgrounds/winter_forest.png')
+            else:
+                self.background = settings.create_color_texture(SCREEN_WIDTH, SCREEN_HEIGHT, arcade.color.BUBBLES)
+            print(self.background.image.getcolors())
             self.player_texture = arcade.load_texture('resources/player_sprites/christmas_capybara.png')
             self.one_star = 5000
             self.two_star = 8000
@@ -347,7 +361,10 @@ class Level(GameView):
             self.box_number = 3
 
         elif self.level_number == 2:
-            self.background = arcade.load_texture('resources/backgrounds/easter_field.png')
+            if settings.Settings().background_exists:
+                self.background = arcade.load_texture('resources/backgrounds/easter_field.png')
+            else:
+                self.background = settings.create_color_texture(SCREEN_WIDTH, SCREEN_HEIGHT, arcade.color.JUNE_BUD)
             self.player_texture = arcade.load_texture('resources/player_sprites/easter_capybara.png')
             self.one_star = 5000
             self.two_star = 6000
@@ -496,3 +513,7 @@ class Level(GameView):
 
     def on_show_view(self):
         self.setup()
+        arcade.set_background_color(arcade.color.TEA_ROSE)
+
+
+
